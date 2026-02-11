@@ -1,0 +1,32 @@
+import { contextBridge, ipcRenderer } from 'electron'
+import type { ElectronAPI } from '@shared/types'
+
+const api: ElectronAPI = {
+    // Clients
+    clientsList: (search?: string) => ipcRenderer.invoke('clients:list', search),
+    clientsGet: (id: number) => ipcRenderer.invoke('clients:get', id),
+    clientsCreate: (data) => ipcRenderer.invoke('clients:create', data),
+    clientsUpdate: (id, data) => ipcRenderer.invoke('clients:update', id, data),
+    clientsDelete: (id) => ipcRenderer.invoke('clients:delete', id),
+
+    // Notes
+    notesList: (filters) => ipcRenderer.invoke('notes:list', filters),
+    notesCreate: (data) => ipcRenderer.invoke('notes:create', data),
+    notesDelete: (id) => ipcRenderer.invoke('notes:delete', id),
+    notesGetNextNumber: () => ipcRenderer.invoke('notes:getNextNumber'),
+
+    // Settings
+    settingsGet: () => ipcRenderer.invoke('settings:get'),
+    settingsUpdate: (data) => ipcRenderer.invoke('settings:update', data),
+    settingsSelectFolder: () => ipcRenderer.invoke('settings:selectFolder'),
+    settingsSelectLogo: () => ipcRenderer.invoke('settings:selectLogo'),
+
+    // PDF
+    pdfOpen: (filePath) => ipcRenderer.invoke('pdf:open', filePath),
+    pdfPrint: (filePath) => ipcRenderer.invoke('pdf:print', filePath),
+
+    // ViaCEP
+    viaCepFetch: (cep) => ipcRenderer.invoke('viacep:fetch', cep)
+}
+
+contextBridge.exposeInMainWorld('api', api)

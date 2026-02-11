@@ -1,0 +1,26 @@
+"use strict";
+const electron = require("electron");
+const api = {
+  // Clients
+  clientsList: (search) => electron.ipcRenderer.invoke("clients:list", search),
+  clientsGet: (id) => electron.ipcRenderer.invoke("clients:get", id),
+  clientsCreate: (data) => electron.ipcRenderer.invoke("clients:create", data),
+  clientsUpdate: (id, data) => electron.ipcRenderer.invoke("clients:update", id, data),
+  clientsDelete: (id) => electron.ipcRenderer.invoke("clients:delete", id),
+  // Notes
+  notesList: (filters) => electron.ipcRenderer.invoke("notes:list", filters),
+  notesCreate: (data) => electron.ipcRenderer.invoke("notes:create", data),
+  notesDelete: (id) => electron.ipcRenderer.invoke("notes:delete", id),
+  notesGetNextNumber: () => electron.ipcRenderer.invoke("notes:getNextNumber"),
+  // Settings
+  settingsGet: () => electron.ipcRenderer.invoke("settings:get"),
+  settingsUpdate: (data) => electron.ipcRenderer.invoke("settings:update", data),
+  settingsSelectFolder: () => electron.ipcRenderer.invoke("settings:selectFolder"),
+  settingsSelectLogo: () => electron.ipcRenderer.invoke("settings:selectLogo"),
+  // PDF
+  pdfOpen: (filePath) => electron.ipcRenderer.invoke("pdf:open", filePath),
+  pdfPrint: (filePath) => electron.ipcRenderer.invoke("pdf:print", filePath),
+  // ViaCEP
+  viaCepFetch: (cep) => electron.ipcRenderer.invoke("viacep:fetch", cep)
+};
+electron.contextBridge.exposeInMainWorld("api", api);

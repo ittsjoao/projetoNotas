@@ -1,0 +1,129 @@
+// Tipos compartilhados entre main e renderer
+
+export type NoteType = 'vestido' | 'terno'
+
+export interface Client {
+    id: number
+    name: string
+    cpf: string
+    phone: string
+    email: string | null
+    street: string
+    number: string
+    complement: string | null
+    neighborhood: string
+    city: string
+    state: string
+    zip: string
+    createdAt: string
+}
+
+export type ClientInput = Omit<Client, 'id' | 'createdAt'>
+
+export interface NoteItem {
+    description: string
+    quantity: number
+    unitPrice: number
+    subtotal: number
+}
+
+export interface NoteAccessory {
+    name: string
+    checked: boolean
+    price: number
+}
+
+export interface Note {
+    id: number
+    noteNumber: number
+    year: number
+    type: NoteType
+    clientId: number
+    items: NoteItem[]
+    accessories: NoteAccessory[]
+    paymentMethods: string[]
+    totalItems: number
+    totalAccessories: number
+    totalGeneral: number
+    pdfPath: string | null
+    contractPdfPath: string | null
+    createdAt: string
+    // Joined fields
+    clientName?: string
+    clientCpf?: string
+}
+
+export interface NoteInput {
+    type: NoteType
+    clientId: number
+    items: NoteItem[]
+    accessories: NoteAccessory[]
+    paymentMethods: string[]
+    totalItems: number
+    totalAccessories: number
+    totalGeneral: number
+    generateContract: boolean
+    dateFrom?: string
+    dateTo?: string
+}
+
+export interface Settings {
+    id: number
+    companyName: string
+    companyLogo: string | null
+    companyAddress: string
+    companyInstagram: string
+    companyPhones: string
+    companyCnpj: string
+    companyRepresentative: string
+    pdfOutputFolder: string
+    accessoriesVestido: string[]
+    accessoriesTerno: string[]
+    paymentMethodOptions: string[]
+    noteNumberSequence: number
+}
+
+export type SettingsInput = Omit<Settings, 'id'>
+
+export interface NoteFilters {
+    dateFrom?: string
+    dateTo?: string
+    clientId?: number
+    type?: NoteType
+    search?: string
+}
+
+// IPC API types
+export interface ElectronAPI {
+    // Clients
+    clientsList: (search?: string) => Promise<Client[]>
+    clientsGet: (id: number) => Promise<Client | null>
+    clientsCreate: (data: ClientInput) => Promise<Client>
+    clientsUpdate: (id: number, data: ClientInput) => Promise<Client>
+    clientsDelete: (id: number) => Promise<void>
+
+    // Notes
+    notesList: (filters?: NoteFilters) => Promise<Note[]>
+    notesCreate: (data: NoteInput) => Promise<Note>
+    notesDelete: (id: number) => Promise<void>
+    notesGetNextNumber: () => Promise<{ number: number; year: number }>
+
+    // Settings
+    settingsGet: () => Promise<Settings>
+    settingsUpdate: (data: SettingsInput) => Promise<Settings>
+    settingsSelectFolder: () => Promise<string | null>
+    settingsSelectLogo: () => Promise<string | null>
+
+    // PDF
+    pdfOpen: (filePath: string) => Promise<void>
+    pdfPrint: (filePath: string) => Promise<void>
+
+    // ViaCEP
+    viaCepFetch: (cep: string) => Promise<any>
+}
+
+declare global {
+    interface Window {
+        api: ElectronAPI
+    }
+}
