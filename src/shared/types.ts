@@ -71,9 +71,17 @@ export interface Settings {
     id: number
     companyName: string
     companyLogo: string | null
-    companyAddress: string
+    // Address
+    companyZip: string
+    companyStreet: string
+    companyNumber: string
+    companyComplement: string
+    companyNeighborhood: string
+    companyCity: string
+    companyState: string
+    // Social & Contact
     companyInstagram: string
-    companyPhones: string
+    companyPhones: string[]
     companyCnpj: string
     companyRepresentative: string
     pdfOutputFolder: string
@@ -91,6 +99,8 @@ export interface NoteFilters {
     clientId?: number
     type?: NoteType
     search?: string
+    page?: number
+    limit?: number
 }
 
 // IPC API types
@@ -103,7 +113,7 @@ export interface ElectronAPI {
     clientsDelete: (id: number) => Promise<void>
 
     // Notes
-    notesList: (filters?: NoteFilters) => Promise<Note[]>
+    notesList: (filters?: NoteFilters) => Promise<{ notes: Note[]; total: number }>
     notesCreate: (data: NoteInput) => Promise<Note>
     notesDelete: (id: number) => Promise<void>
     notesGetNextNumber: () => Promise<{ number: number; year: number }>

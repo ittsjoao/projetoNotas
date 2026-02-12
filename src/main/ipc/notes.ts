@@ -9,9 +9,11 @@ export function registerNoteHandlers(): void {
     ipcMain.handle('notes:list', async (_event, filters?: NoteFilters) => {
         try {
             const sqlite = getSqlite()
+            const page = filters?.page || 1
+            const limit = filters?.limit || 20
+            const offset = (page - 1) * limit
 
-            let query = `
-                SELECT n.*, c.name as client_name, c.cpf as client_cpf
+            let baseQuery = `
                 FROM notes n
                 LEFT JOIN clients c ON n.client_id = c.id
                 WHERE 1=1
@@ -19,31 +21,41 @@ export function registerNoteHandlers(): void {
             const params: any[] = []
 
             if (filters?.dateFrom) {
-                query += ' AND n.created_at >= ?'
+                baseQuery += ' AND n.created_at >= ?'
                 params.push(filters.dateFrom)
             }
             if (filters?.dateTo) {
-                query += ' AND n.created_at <= ?'
+                baseQuery += ' AND n.created_at <= ?'
                 params.push(filters.dateTo + ' 23:59:59')
             }
             if (filters?.clientId) {
-                query += ' AND n.client_id = ?'
+                baseQuery += ' AND n.client_id = ?'
                 params.push(filters.clientId)
             }
             if (filters?.type) {
-                query += ' AND n.type = ?'
+                baseQuery += ' AND n.type = ?'
                 params.push(filters.type)
             }
             if (filters?.search) {
-                query += ' AND (c.name LIKE ? OR CAST(n.note_number AS TEXT) LIKE ?)'
+                baseQuery += ' AND (c.name LIKE ? OR CAST(n.note_number AS TEXT) LIKE ?)'
                 params.push(`%${filters.search}%`, `%${filters.search}%`)
             }
 
-            query += ' ORDER BY n.created_at DESC'
+            // Get total count
+            const countQuery = `SELECT COUNT(*) as total ${baseQuery}`
+            const countResult = sqlite.prepare(countQuery).get(...params) as { total: number }
+            const total = countResult.total
 
-            const rows = sqlite.prepare(query).all(...params) as any[]
+            // Get paginated data
+            const dataQuery = `
+                SELECT n.*, c.name as client_name, c.cpf as client_cpf
+                ${baseQuery}
+                ORDER BY n.created_at DESC
+                LIMIT ? OFFSET ?
+            `
+            const rows = sqlite.prepare(dataQuery).all(...params, limit, offset) as any[]
 
-            return rows.map((row) => ({
+            const notes = rows.map((row) => ({
                 id: row.id,
                 noteNumber: row.note_number,
                 year: row.year,
@@ -61,6 +73,8 @@ export function registerNoteHandlers(): void {
                 clientName: row.client_name,
                 clientCpf: row.client_cpf
             }))
+
+            return { notes, total }
         } catch (error: any) {
             console.error('Error in notes:list:', error)
             throw new Error(error.message || 'Erro ao listar notas')

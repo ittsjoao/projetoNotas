@@ -38,7 +38,10 @@ export function registerClientHandlers(): void {
 
     ipcMain.handle('clients:create', async (_event, data: ClientInput) => {
         try {
+            console.log('Creating client with data:', JSON.stringify(data, null, 2))
             const validated = clientSchema.parse(data)
+            console.log('Validated client data:', JSON.stringify(validated, null, 2))
+
             const db = getDb()
             const result = db
                 .insert(clients)
@@ -50,14 +53,11 @@ export function registerClientHandlers(): void {
                 .all()
             return result[0]
         } catch (error: any) {
-            console.error('Error in clients:create:', error)
-            if (error.issues) {
-                const messages = error.issues.map((i: any) => i.message).join(', ')
-                throw new Error(`Validação: ${messages}`)
-            }
+            console.error('Erro ao criar cliente:', error)
             throw new Error(error.message || 'Erro ao criar cliente')
         }
-    })
+    }
+    )
 
     ipcMain.handle('clients:update', async (_event, id: number, data: ClientInput) => {
         try {
@@ -66,11 +66,7 @@ export function registerClientHandlers(): void {
             const result = db.update(clients).set(validated).where(eq(clients.id, id)).returning().all()
             return result[0]
         } catch (error: any) {
-            console.error('Error in clients:update:', error)
-            if (error.issues) {
-                const messages = error.issues.map((i: any) => i.message).join(', ')
-                throw new Error(`Validação: ${messages}`)
-            }
+            console.error('Erro ao atualizar cliente:', error)
             throw new Error(error.message || 'Erro ao atualizar cliente')
         }
     })
@@ -80,7 +76,7 @@ export function registerClientHandlers(): void {
             const db = getDb()
             db.delete(clients).where(eq(clients.id, id)).run()
         } catch (error: any) {
-            console.error('Error in clients:delete:', error)
+            console.error('Erro ao excluir cliente:', error)
             throw new Error(error.message || 'Erro ao excluir cliente')
         }
     })

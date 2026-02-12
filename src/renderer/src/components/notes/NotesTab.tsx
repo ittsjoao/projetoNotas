@@ -185,14 +185,14 @@ export function NotesTab(): React.ReactElement {
     }
 
     return (
-        <div className="space-y-6 max-w-4xl">
+        <div className="space-y-3 px-2 py-2 pb-6 w-full">
             <div>
                 <h2 className="text-2xl font-bold">Criar Nota</h2>
                 <p className="text-muted-foreground">Preencha os dados para gerar a nota/contrato</p>
             </div>
 
             {/* Tipo e Cliente */}
-            <div className="grid grid-cols-2 gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <Card>
                     <CardHeader className="pb-3">
                         <CardTitle className="text-base">Tipo de Serviço</CardTitle>
@@ -272,8 +272,8 @@ export function NotesTab(): React.ReactElement {
                 </CardHeader>
                 <CardContent>
                     <div className="space-y-3">
-                        {/* Header */}
-                        <div className="grid grid-cols-12 gap-2 text-sm font-medium text-muted-foreground px-1">
+                        {/* Header (Hidden on Mobile) */}
+                        <div className="hidden md:grid grid-cols-12 gap-2 text-sm font-medium text-muted-foreground px-1">
                             <div className="col-span-5">Descrição</div>
                             <div className="col-span-2">Quantidade</div>
                             <div className="col-span-2">Vlr. Unitário</div>
@@ -282,44 +282,52 @@ export function NotesTab(): React.ReactElement {
                         </div>
 
                         {items.map((item, index) => (
-                            <div key={index} className="grid grid-cols-12 gap-2 items-center">
-                                <div className="col-span-5">
+                            <div key={index} className="grid grid-cols-1 md:grid-cols-12 gap-2 items-center p-2 rounded-lg border md:border-0 bg-muted/20 md:bg-transparent">
+                                <div className="col-span-1 md:col-span-5">
+                                    <Label className="md:hidden text-xs text-muted-foreground">Descrição</Label>
                                     <Input
                                         value={item.description}
                                         onChange={(e) => updateItem(index, 'description', e.target.value)}
                                         placeholder="Descrição do item"
                                     />
                                 </div>
-                                <div className="col-span-2">
-                                    <Input
-                                        type="number"
-                                        value={item.quantity}
-                                        onChange={(e) => updateItem(index, 'quantity', parseInt(e.target.value) || 1)}
-                                        min={1}
-                                    />
+                                <div className="grid grid-cols-2 gap-2 md:contents">
+                                    <div className="col-span-1 md:col-span-2">
+                                        <Label className="md:hidden text-xs text-muted-foreground">Qtd</Label>
+                                        <Input
+                                            type="number"
+                                            value={item.quantity}
+                                            onChange={(e) => updateItem(index, 'quantity', parseInt(e.target.value) || 1)}
+                                            min={1}
+                                        />
+                                    </div>
+                                    <div className="col-span-1 md:col-span-2">
+                                        <Label className="md:hidden text-xs text-muted-foreground">Unitário</Label>
+                                        <Input
+                                            type="number"
+                                            value={item.unitPrice}
+                                            onChange={(e) => updateItem(index, 'unitPrice', parseFloat(e.target.value) || 0)}
+                                            min={0}
+                                            step="0.01"
+                                        />
+                                    </div>
                                 </div>
-                                <div className="col-span-2">
-                                    <Input
-                                        type="number"
-                                        value={item.unitPrice}
-                                        onChange={(e) => updateItem(index, 'unitPrice', parseFloat(e.target.value) || 0)}
-                                        min={0}
-                                        step="0.01"
-                                    />
-                                </div>
-                                <div className="col-span-2 text-sm font-medium px-3 py-2 bg-muted rounded">
-                                    {formatCurrency(item.subtotal)}
-                                </div>
-                                <div className="col-span-1">
-                                    <Button
-                                        variant="ghost"
-                                        size="icon"
-                                        onClick={() => removeItem(index)}
-                                        disabled={items.length <= 1}
-                                        className="text-destructive hover:text-destructive"
-                                    >
-                                        <Trash2 className="h-4 w-4" />
-                                    </Button>
+                                <div className="flex items-center justify-between md:contents">
+                                    <div className="col-span-2 text-sm font-medium px-3 py-2 bg-muted rounded w-full md:w-auto text-center md:text-left">
+                                        <span className="md:hidden mr-2 text-muted-foreground font-normal">Subtotal:</span>
+                                        {formatCurrency(item.subtotal)}
+                                    </div>
+                                    <div className="col-span-1 flex justify-end">
+                                        <Button
+                                            variant="ghost"
+                                            size="icon"
+                                            onClick={() => removeItem(index)}
+                                            disabled={items.length <= 1}
+                                            className="text-destructive hover:text-destructive"
+                                        >
+                                            <Trash2 className="h-4 w-4" />
+                                        </Button>
+                                    </div>
                                 </div>
                             </div>
                         ))}
@@ -340,7 +348,7 @@ export function NotesTab(): React.ReactElement {
                             Configure os acessórios na aba Configurações
                         </p>
                     ) : (
-                        <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
                             {accessories.map((acc, index) => (
                                 <div
                                     key={index}
@@ -400,9 +408,9 @@ export function NotesTab(): React.ReactElement {
 
             {/* Totais e Ações */}
             <Card className="border-primary/20">
-                <CardContent className="pt-6">
-                    <div className="flex items-end justify-between">
-                        <div className="space-y-4">
+                <CardContent className="pt-6 p ">
+                    <div className="flex flex-col md:flex-row items-end justify-between gap-6 ">
+                        <div className="space-y-4  w-full md:w-auto">
                             <div className="flex items-center gap-3">
                                 <Checkbox
                                     checked={generateContract}
@@ -415,14 +423,14 @@ export function NotesTab(): React.ReactElement {
 
                             {/* Datas para contrato */}
                             {generateContract && (
-                                <div className="flex gap-4 pl-7">
+                                <div className="flex flex-col sm:flex-row gap-4 pl-0 sm:pl-7">
                                     <div className="space-y-1">
                                         <Label className="text-xs text-muted-foreground">Data retirada</Label>
                                         <Input
                                             type="date"
                                             value={dateFrom}
                                             onChange={(e) => setDateFrom(e.target.value)}
-                                            className="w-40 h-8 text-sm"
+                                            className="w-full sm:w-40 h-9 text-sm"
                                         />
                                     </div>
                                     <div className="space-y-1">
@@ -431,28 +439,32 @@ export function NotesTab(): React.ReactElement {
                                             type="date"
                                             value={dateTo}
                                             onChange={(e) => setDateTo(e.target.value)}
-                                            className="w-40 h-8 text-sm"
+                                            className="w-full sm:w-40 h-9 text-sm"
                                         />
                                     </div>
                                 </div>
                             )}
                         </div>
 
-                        <div className="text-right space-y-1">
-                            <div className="text-sm text-muted-foreground">
-                                Itens: <span className="font-medium text-foreground">{formatCurrency(totalItems)}</span>
+                        <div className="text-right space-y-1 w-full md:w-auto">
+                            <div className="text-sm text-muted-foreground flex justify-between md:justify-end gap-4">
+                                <span>Itens:</span>
+                                <span className="font-medium text-foreground">{formatCurrency(totalItems)}</span>
                             </div>
-                            <div className="text-sm text-muted-foreground">
-                                Acessórios:{' '}
+                            <div className="text-sm text-muted-foreground flex justify-between md:justify-end gap-4">
+                                <span>Acessórios:</span>
                                 <span className="font-medium text-foreground">{formatCurrency(totalAccessories)}</span>
                             </div>
                             <Separator className="my-2" />
-                            <div className="text-xl font-bold">Total: {formatCurrency(totalGeneral)}</div>
+                            <div className="text-xl font-bold flex justify-between md:justify-end gap-4">
+                                <span>Total:</span>
+                                <span>{formatCurrency(totalGeneral)}</span>
+                            </div>
                         </div>
                     </div>
 
                     <div className="flex justify-end mt-6">
-                        <Button size="lg" onClick={handleSubmit} disabled={loading} className="gap-2">
+                        <Button size="lg" onClick={handleSubmit} disabled={loading} className="w-full md:w-auto gap-2">
                             <FileText className="h-5 w-5" />
                             {loading ? 'Gerando...' : 'Gerar Nota / Contrato'}
                         </Button>

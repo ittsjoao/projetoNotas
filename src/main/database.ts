@@ -16,6 +16,10 @@ export function initDatabase(): ReturnType<typeof drizzle> {
 
   sqlite = new Database(dbPath)
   sqlite.pragma('journal_mode = WAL')
+  sqlite.pragma('synchronous = NORMAL')
+  sqlite.pragma('temp_store = MEMORY')
+  sqlite.pragma('cache_size = -64000')
+  sqlite.pragma('busy_timeout = 3000')
   sqlite.pragma('foreign_keys = ON')
 
   db = drizzle(sqlite, { schema })
@@ -59,12 +63,20 @@ export function initDatabase(): ReturnType<typeof drizzle> {
       id INTEGER PRIMARY KEY DEFAULT 1,
       company_name TEXT NOT NULL DEFAULT '',
       company_logo TEXT,
-      company_address TEXT NOT NULL DEFAULT '',
+      -- Address
+      company_zip TEXT NOT NULL DEFAULT '',
+      company_street TEXT NOT NULL DEFAULT '',
+      company_number TEXT NOT NULL DEFAULT '',
+      company_complement TEXT NOT NULL DEFAULT '',
+      company_neighborhood TEXT NOT NULL DEFAULT '',
+      company_city TEXT NOT NULL DEFAULT '',
+      company_state TEXT NOT NULL DEFAULT '',
+      -- Contact
       company_instagram TEXT NOT NULL DEFAULT '',
-      company_phones TEXT NOT NULL DEFAULT '',
-      pdf_output_folder TEXT NOT NULL DEFAULT '',
+      company_phones TEXT NOT NULL DEFAULT '[]', -- JSON array
       company_cnpj TEXT NOT NULL DEFAULT '',
       company_representative TEXT NOT NULL DEFAULT '',
+      pdf_output_folder TEXT NOT NULL DEFAULT '',
       accessories_vestido TEXT NOT NULL DEFAULT '["Véu", "Tiara", "Brincos", "Colar", "Bolsa", "Luvas", "Cinto", "Broche"]',
       accessories_terno TEXT NOT NULL DEFAULT '["Gravata", "Colete", "Suspensório", "Abotoaduras", "Lenço", "Cinto", "Sapato"]',
       payment_method_options TEXT NOT NULL DEFAULT '["Pix", "Crédito", "Débito", "Dinheiro", "Transferência"]',
@@ -72,6 +84,12 @@ export function initDatabase(): ReturnType<typeof drizzle> {
     );
 
     INSERT OR IGNORE INTO settings (id) VALUES (1);
+
+    CREATE INDEX IF NOT EXISTS idx_clients_name ON clients(name);
+    CREATE INDEX IF NOT EXISTS idx_clients_cpf ON clients(cpf);
+    CREATE INDEX IF NOT EXISTS idx_notes_created_at ON notes(created_at);
+    CREATE INDEX IF NOT EXISTS idx_notes_client_id ON notes(client_id);
+    CREATE INDEX IF NOT EXISTS idx_notes_type ON notes(type);
   `)
 
   return db

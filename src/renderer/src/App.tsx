@@ -21,7 +21,7 @@ export default function App(): React.ReactElement {
 
             {/* Main with Tabs */}
             <Tabs defaultValue="notes" className="flex-1 flex flex-col overflow-hidden">
-                <div className="border-b px-6 pt-2 bg-card/30">
+                <div className="border-b px-6 pt-2 py-2 bg-card/30">
                     <TabsList className="h-10">
                         <TabsTrigger value="notes" className="gap-2">
                             <FileText className="h-4 w-4" />
@@ -60,4 +60,3 @@ export default function App(): React.ReactElement {
         </div>
     )
 }
-

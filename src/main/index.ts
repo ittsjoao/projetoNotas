@@ -1,5 +1,6 @@
-import { app, BrowserWindow } from 'electron'
+import { app, BrowserWindow, protocol, net } from 'electron'
 import path from 'path'
+import { pathToFileURL } from 'url'
 import { initDatabase } from './database'
 import { registerClientHandlers } from './ipc/clients'
 import { registerNoteHandlers } from './ipc/notes'
@@ -30,6 +31,30 @@ function createWindow(): void {
 }
 
 app.whenReady().then(() => {
+    // Register media protocol
+    protocol.handle('media', (req) => {
+        const url = req.url
+
+        let pathToServe = url.replace('media://', '')
+        if (pathToServe.startsWith('/')) {
+            pathToServe = pathToServe.slice(1)
+        }
+
+        const decodedUrl = decodeURIComponent(pathToServe)
+        const normalizedPath = path.normalize(decodedUrl)
+
+        try {
+            // Check if it's a verify request or just malformed
+            if (!decodedUrl) return new Response('Bad Request', { status: 400 })
+
+            const fileUrl = pathToFileURL(normalizedPath).toString()
+
+            return net.fetch(fileUrl)
+        } catch (error) {
+            return new Response('Internal Server Error', { status: 500 })
+        }
+    })
+
     // Init database
     initDatabase()
 

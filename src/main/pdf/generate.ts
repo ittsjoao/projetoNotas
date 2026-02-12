@@ -29,7 +29,7 @@ interface PdfData {
     client: Client
     settings: {
         companyName: string
-        companyLogo: string | null
+        companyLogo: string | Buffer | null
         companyAddress: string
         companyInstagram: string
         companyPhones: string
@@ -157,16 +157,16 @@ const noteStyles = StyleSheet.create({
     signatureLabel: { fontSize: 8 }
 })
 
-// ===================== CONTRATO STYLES =====================
+// ===================== CONTRATO =====================
 const contractStyles = StyleSheet.create({
-    page: { padding: 40, fontSize: 11, fontFamily: 'Helvetica', lineHeight: 1.6 },
+    page: { padding: 60, marginTop: 20, marginBottom: 20, fontSize: 12, fontFamily: 'Helvetica', lineHeight: 1.6 },
     title: {
         fontSize: 14, fontFamily: 'Helvetica-Bold', textAlign: 'center',
-        marginBottom: 20
+        marginBottom: 10
     },
     subtitle: {
-        fontSize: 12, fontFamily: 'Helvetica-Bold', textAlign: 'center',
-        marginBottom: 20
+        fontSize: 16, fontFamily: 'Helvetica-Bold', textAlign: 'center',
+        marginBottom: 30
     },
     paragraph: { marginBottom: 10, textAlign: 'justify' },
     bold: { fontFamily: 'Helvetica-Bold' },
@@ -177,7 +177,29 @@ const contractStyles = StyleSheet.create({
         width: '100%', marginBottom: 4, marginTop: 40
     },
     signatureRow: { flexDirection: 'row', justifyContent: 'space-around', marginTop: 20 },
-    dateSection: { marginTop: 30, textAlign: 'center' }
+    dateSection: { marginTop: 30, textAlign: 'center' },
+    footer: {
+        position: 'absolute', bottom: 30, left: 60, right: 60,
+        alignItems: 'center', justifyContent: 'center'
+    },
+    footerLogo: { width: 50, height: 50, objectFit: 'contain', opacity: 0.8, marginBottom: 20 },
+    watermarkContainer: {
+        position: 'absolute',
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        justifyContent: 'center',
+        alignItems: 'center',
+        zIndex: -1
+    },
+    watermarkText: {
+        fontSize: 60,
+        color: '#eaeaeb',
+
+        transform: 'rotate(-45deg)',
+        fontFamily: 'Helvetica-Bold'
+    }
 })
 
 // ===================== HELPERS =====================
@@ -207,7 +229,7 @@ function NoteDocument({ note, client, settings }: PdfData): React.ReactElement {
 
             // Header
             React.createElement(View, { style: noteStyles.header },
-                settings.companyLogo && fs.existsSync(settings.companyLogo)
+                settings.companyLogo
                     ? React.createElement(Image, { style: noteStyles.logo, src: settings.companyLogo })
                     : null,
                 React.createElement(View, { style: noteStyles.companyInfo },
@@ -338,8 +360,8 @@ function NoteDocument({ note, client, settings }: PdfData): React.ReactElement {
 // ===================== CONTRATO DOCUMENT =====================
 function ContractDocumentPdf({ note, client, settings, dateFrom, dateTo }: PdfData): React.ReactElement {
     const typeLabel = note.type === 'vestido'
-        ? 'VESTIDOS DE FESTA E ACESS\u00d3RIOS'
-        : 'TERNOS E ACESS\u00d3RIOS'
+        ? 'Vestidos'
+        : 'Ternos'
 
     const itemDescriptions = note.items.map(i => i.description).join(', ')
     const checkedAccessories = note.accessories.filter(a => a.checked).map(a => a.name).join(', ')
@@ -354,6 +376,11 @@ function ContractDocumentPdf({ note, client, settings, dateFrom, dateTo }: PdfDa
         Document, null,
         React.createElement(
             Page, { size: 'A4', style: contractStyles.page },
+
+            // Watermark (Fixed on every page)
+            React.createElement(View, { style: contractStyles.watermarkContainer, fixed: true },
+                React.createElement(Text, { style: contractStyles.watermarkText }, settings.companyName.toUpperCase())
+            ),
 
             // Title
             React.createElement(Text, { style: contractStyles.title },
@@ -421,16 +448,17 @@ function ContractDocumentPdf({ note, client, settings, dateFrom, dateTo }: PdfDa
             ),
 
             // Signatures
-            React.createElement(View, { style: contractStyles.signatureRow },
-                React.createElement(View, { style: contractStyles.signatureBlock },
-                    React.createElement(View, { style: contractStyles.signatureLine }),
-                    React.createElement(Text, null, 'Assinatura Locador')
-                ),
-                React.createElement(View, { style: contractStyles.signatureBlock },
-                    React.createElement(View, { style: contractStyles.signatureLine }),
-                    React.createElement(Text, null, `Assinatura ${note.type === 'vestido' ? 'Locat\u00e1ria' : 'Locat\u00e1rio'}`)
+            React.createElement(Text, null, `Assinatura ${note.type === 'vestido' ? 'Locat\u00e1ria' : 'Locat\u00e1rio'}`),
+
+            // Footer with Logo (Fixed on every page)
+            (settings.companyLogo
+                ? React.createElement(View, { style: contractStyles.footer, fixed: true },
+                    React.createElement(Image, {
+                        style: contractStyles.footerLogo,
+                        src: settings.companyLogo
+                    })
                 )
-            )
+                : null)
         )
     )
 }
@@ -449,8 +477,26 @@ export async function generatePdf(
     const baseName = `nota_${data.note.noteNumber}_${data.note.year}`
     const pdfPath = path.join(outputFolder, `${baseName}.pdf`)
 
+    // Read logo to buffer to avoid path issues in react-pdf
+    let logoBuffer: Buffer | null = null
+    if (data.settings.companyLogo && fs.existsSync(data.settings.companyLogo)) {
+        try {
+            logoBuffer = fs.readFileSync(data.settings.companyLogo)
+        } catch (e) {
+            console.error('Error reading logo file:', e)
+        }
+    }
+
+    const docProps = {
+        ...data,
+        settings: {
+            ...data.settings,
+            companyLogo: logoBuffer || null
+        }
+    }
+
     // Generate NOTA PDF
-    const noteDoc = React.createElement(NoteDocument, data) as unknown as React.ReactElement
+    const noteDoc = React.createElement(NoteDocument, docProps) as unknown as React.ReactElement
     await ReactPDF.renderToFile(noteDoc as any, pdfPath)
 
     let contractPdfPath: string | undefined
@@ -458,7 +504,7 @@ export async function generatePdf(
     // Generate CONTRATO PDF (separate document)
     if (data.generateContract) {
         contractPdfPath = path.join(outputFolder, `${baseName}_contrato.pdf`)
-        const contractDoc = React.createElement(ContractDocumentPdf, data) as unknown as React.ReactElement
+        const contractDoc = React.createElement(ContractDocumentPdf, docProps) as unknown as React.ReactElement
         await ReactPDF.renderToFile(contractDoc as any, contractPdfPath)
     }
 

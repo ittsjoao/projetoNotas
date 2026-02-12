@@ -15,7 +15,10 @@ import { toast } from 'sonner'
 
 export function HistoryTab(): React.ReactElement {
     const [notes, setNotes] = useState<Note[]>([])
+    const [total, setTotal] = useState(0)
+    const [page, setPage] = useState(1)
     const [loading, setLoading] = useState(false)
+    const pageSize = 20
 
     // Filters
     const [search, setSearch] = useState('')
@@ -26,33 +29,48 @@ export function HistoryTab(): React.ReactElement {
     const loadNotes = useCallback(async () => {
         setLoading(true)
         try {
-            const filters: NoteFilters = {}
+            const filters: NoteFilters = {
+                page,
+                limit: pageSize
+            }
             if (search.trim()) filters.search = search.trim()
             if (typeFilter !== 'all') filters.type = typeFilter as NoteType
             if (dateFrom) filters.dateFrom = dateFrom
             if (dateTo) filters.dateTo = dateTo
 
             const data = await window.api.notesList(filters)
-            setNotes(data)
+            setNotes(data.notes)
+            setTotal(data.total)
         } catch (err: any) {
             toast.error(err.message || 'Erro ao carregar histórico')
         }
         setLoading(false)
+    }, [search, typeFilter, dateFrom, dateTo, page])
+
+    // Reset page when filters change
+    useEffect(() => {
+        setPage(1)
     }, [search, typeFilter, dateFrom, dateTo])
 
     useEffect(() => {
         loadNotes()
     }, [loadNotes])
 
+    const totalPages = Math.ceil(total / pageSize)
+
     const handleDelete = async (id: number) => {
         // Custom confirm dialog logic could be here, but using native for simplicity combined with toast
         if (!confirm('Deseja excluir esta nota do histórico? O arquivo PDF NÃO será apagado do disco.')) return
+        const previousNotes = [...notes]
+        setNotes((prev) => prev.filter((note) => note.id !== id))
+
         try {
             await window.api.notesDelete(id)
             toast.success('Nota excluída do histórico')
-            await loadNotes()
+            loadNotes() // Reload to update total and list
         } catch (err: any) {
             toast.error(err.message || 'Erro ao excluir')
+            setNotes(previousNotes)
         }
     }
 
@@ -85,6 +103,7 @@ export function HistoryTab(): React.ReactElement {
         setTypeFilter('all')
         setDateFrom('')
         setDateTo('')
+        setPage(1)
     }
 
     const formatDate = (dateStr: string) => {
@@ -194,94 +213,123 @@ export function HistoryTab(): React.ReactElement {
                     </CardContent>
                 </Card>
             ) : (
-                <div className="space-y-2">
-                    {/* Header */}
-                    <div className="grid grid-cols-12 gap-2 px-4 py-2 text-sm font-medium text-muted-foreground border-b mb-2">
-                        <div className="col-span-1">Nº</div>
-                        <div className="col-span-2">Data</div>
-                        <div className="col-span-3">Cliente</div>
-                        <div className="col-span-1">Tipo</div>
-                        <div className="col-span-2 text-right">Total</div>
-                        <div className="col-span-3 text-right">Ações</div>
-                    </div>
+                <div className="space-y-4">
+                    <div className="space-y-2">
+                        {/* Header */}
+                        <div className="grid grid-cols-12 gap-2 px-4 py-2 text-sm font-medium text-muted-foreground border-b mb-2">
+                            <div className="col-span-1">Nº</div>
+                            <div className="col-span-2">Data</div>
+                            <div className="col-span-3">Cliente</div>
+                            <div className="col-span-1">Tipo</div>
+                            <div className="col-span-2 text-right">Total</div>
+                            <div className="col-span-3 text-right">Ações</div>
+                        </div>
 
-                    {notes.map((note) => (
-                        <Card key={note.id} className="hover:bg-accent/30 transition-colors">
-                            <CardContent className="grid grid-cols-12 gap-2 items-center p-3">
-                                <div className="col-span-1">
-                                    <span className="font-mono font-semibold text-sm">
-                                        {note.noteNumber}/{note.year}
-                                    </span>
-                                </div>
-                                <div className="col-span-2 text-sm text-muted-foreground">
-                                    {formatDate(note.createdAt)}
-                                </div>
-                                <div className="col-span-3">
-                                    <div className="font-medium truncate" title={note.clientName}>{note.clientName || '—'}</div>
-                                    {note.clientCpf && (
-                                        <div className="text-xs text-muted-foreground">
-                                            {note.clientCpf.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4')}
-                                        </div>
-                                    )}
-                                </div>
-                                <div className="col-span-1">
-                                    <span
-                                        className={`text-xs px-2 py-0.5 rounded-full ${note.type === 'vestido'
-                                            ? 'bg-pink-500/20 text-pink-700 dark:text-pink-300'
-                                            : 'bg-blue-500/20 text-blue-700 dark:text-blue-300'
-                                            }`}
-                                    >
-                                        {note.type === 'vestido' ? '👗 Vestido' : '🤵 Terno'}
-                                    </span>
-                                </div>
-                                <div className="col-span-2 text-right font-semibold text-sm">
-                                    {formatCurrency(note.totalGeneral)}
-                                </div>
-                                <div className="col-span-3 flex justify-end gap-1">
-                                    <Button
-                                        variant="ghost"
-                                        size="icon"
-                                        onClick={() => handleOpenPdf(note.pdfPath)}
-                                        title="Visualizar Nota"
-                                        className="h-8 w-8"
-                                    >
-                                        <Eye className="h-4 w-4" />
-                                    </Button>
-                                    <Button
-                                        variant="ghost"
-                                        size="icon"
-                                        onClick={() => handlePrint(note.pdfPath)}
-                                        title="Imprimir Nota"
-                                        className="h-8 w-8"
-                                    >
-                                        <Printer className="h-4 w-4" />
-                                    </Button>
-                                    {note.contractPdfPath ? (
+                        {notes.map((note) => (
+                            <Card key={note.id} className="hover:bg-accent/30 transition-colors">
+                                <CardContent className="grid grid-cols-12 gap-2 items-center p-3">
+                                    <div className="col-span-1">
+                                        <span className="font-mono font-semibold text-sm">
+                                            {note.noteNumber}/{note.year}
+                                        </span>
+                                    </div>
+                                    <div className="col-span-2 text-sm text-muted-foreground">
+                                        {formatDate(note.createdAt)}
+                                    </div>
+                                    <div className="col-span-3">
+                                        <div className="font-medium truncate" title={note.clientName}>{note.clientName || '—'}</div>
+                                        {note.clientCpf && (
+                                            <div className="text-xs text-muted-foreground">
+                                                {note.clientCpf.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4')}
+                                            </div>
+                                        )}
+                                    </div>
+                                    <div className="col-span-1">
+                                        <span
+                                            className={`text-xs px-2 py-0.5 rounded-full ${note.type === 'vestido'
+                                                ? 'bg-pink-500/20 text-pink-700 dark:text-pink-300'
+                                                : 'bg-blue-500/20 text-blue-700 dark:text-blue-300'
+                                                }`}
+                                        >
+                                            {note.type === 'vestido' ? '👗 Vestido' : '🤵 Terno'}
+                                        </span>
+                                    </div>
+                                    <div className="col-span-2 text-right font-semibold text-sm">
+                                        {formatCurrency(note.totalGeneral)}
+                                    </div>
+                                    <div className="col-span-3 flex justify-end gap-1">
                                         <Button
                                             variant="ghost"
                                             size="icon"
-                                            onClick={() => handleOpenPdf(note.contractPdfPath)}
-                                            title="Ver Contrato"
-                                            className="h-8 w-8 text-blue-600 dark:text-blue-400"
+                                            onClick={() => handleOpenPdf(note.pdfPath)}
+                                            title="Visualizar Nota"
+                                            className="h-8 w-8"
                                         >
-                                            <FileDown className="h-4 w-4" />
+                                            <Eye className="h-4 w-4" />
                                         </Button>
-                                    ) : (
-                                        <div className="w-8" />
-                                    )}
-                                    <Button
-                                        variant="ghost"
-                                        size="icon"
-                                        onClick={() => handleDelete(note.id)}
-                                        title="Excluir do Histórico"
-                                        className="h-8 w-8 text-destructive hover:text-destructive"
-                                    >
-                                        <Trash2 className="h-4 w-4" />
-                                    </Button>
-                                </div>
-                            </CardContent>
-                        </Card>
-                    ))}
+                                        <Button
+                                            variant="ghost"
+                                            size="icon"
+                                            onClick={() => handlePrint(note.pdfPath)}
+                                            title="Imprimir Nota"
+                                            className="h-8 w-8"
+                                        >
+                                            <Printer className="h-4 w-4" />
+                                        </Button>
+                                        {note.contractPdfPath ? (
+                                            <Button
+                                                variant="ghost"
+                                                size="icon"
+                                                onClick={() => handleOpenPdf(note.contractPdfPath)}
+                                                title="Ver Contrato"
+                                                className="h-8 w-8 text-blue-600 dark:text-blue-400"
+                                            >
+                                                <FileDown className="h-4 w-4" />
+                                            </Button>
+                                        ) : (
+                                            <div className="w-8" />
+                                        )}
+                                        <Button
+                                            variant="ghost"
+                                            size="icon"
+                                            onClick={() => handleDelete(note.id)}
+                                            title="Excluir do Histórico"
+                                            className="h-8 w-8 text-destructive hover:text-destructive"
+                                        >
+                                            <Trash2 className="h-4 w-4" />
+                                        </Button>
+                                    </div>
+                                </CardContent>
+                            </Card>
+                        ))}
+                    </div>
+
+                    {/* Pagination Controls */}
+                    {totalPages > 1 && (
+                        <div className="flex items-center justify-between border-t pt-4">
+                            <div className="text-sm text-muted-foreground">
+                                Mostrando {notes.length} de {total} registros (Página {page} de {totalPages})
+                            </div>
+                            <div className="flex gap-2">
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                                    disabled={page === 1 || loading}
+                                >
+                                    Anterior
+                                </Button>
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                                    disabled={page === totalPages || loading}
+                                >
+                                    Próxima
+                                </Button>
+                            </div>
+                        </div>
+                    )}
                 </div>
             )}
         </div>

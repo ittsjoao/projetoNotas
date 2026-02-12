@@ -112,17 +112,20 @@ export function ClientsTab(): React.ReactElement {
 
     const handleDelete = async (id: number) => {
         if (!confirm('Deseja realmente excluir este cliente?')) return
+        const previousClients = [...clients]
+        setClients((prev) => prev.filter((client) => client.id !== id))
+
         try {
             await window.api.clientsDelete(id)
             toast.success('Cliente excluído')
-            await loadClients()
         } catch (err: any) {
             toast.error(err.message || 'Erro ao excluir')
+            setClients(previousClients)
         }
     }
 
     const updateField = (field: keyof ClientInput, value: string) => {
-        setForm((prev) => ({ ...prev, [field]: value || null }))
+        setForm((prev) => ({ ...prev, [field]: value }))
     }
 
     const fetchCep = async () => {
@@ -150,6 +153,7 @@ export function ClientsTab(): React.ReactElement {
     }
 
     const formatCpf = (value: string) => {
+        if (!value) return ''
         const digits = value.replace(/\D/g, '').slice(0, 11)
         return digits
             .replace(/(\d{3})(\d)/, '$1.$2')
@@ -158,6 +162,7 @@ export function ClientsTab(): React.ReactElement {
     }
 
     const formatPhone = (value: string) => {
+        if (!value) return ''
         const digits = value.replace(/\D/g, '').slice(0, 11)
         if (digits.length <= 10) {
             return digits
@@ -170,6 +175,7 @@ export function ClientsTab(): React.ReactElement {
     }
 
     const formatCep = (value: string) => {
+        if (!value) return ''
         const digits = value.replace(/\D/g, '').slice(0, 8)
         return digits.replace(/(\d{5})(\d)/, '$1-$2')
     }
@@ -273,8 +279,9 @@ export function ClientsTab(): React.ReactElement {
                                 <Input
                                     id="cpf"
                                     value={formatCpf(form.cpf)}
-                                    onChange={(e) => updateField('cpf', e.target.value.replace(/\D/g, ''))}
+                                    onChange={(e) => updateField('cpf', e.target.value.replace(/\D/g, '').slice(0, 11))}
                                     placeholder="000.000.000-00"
+                                    maxLength={14}
                                 />
                             </div>
                         </div>
@@ -286,8 +293,9 @@ export function ClientsTab(): React.ReactElement {
                                 <Input
                                     id="phone"
                                     value={formatPhone(form.phone)}
-                                    onChange={(e) => updateField('phone', e.target.value.replace(/\D/g, ''))}
+                                    onChange={(e) => updateField('phone', e.target.value.replace(/\D/g, '').slice(0, 11))}
                                     placeholder="(00) 00000-0000"
+                                    maxLength={15}
                                 />
                             </div>
                             <div className="space-y-2">
@@ -312,8 +320,9 @@ export function ClientsTab(): React.ReactElement {
                                     <Input
                                         id="zip"
                                         value={formatCep(form.zip)}
-                                        onChange={(e) => updateField('zip', e.target.value.replace(/\D/g, ''))}
+                                        onChange={(e) => updateField('zip', e.target.value.replace(/\D/g, '').slice(0, 8))}
                                         placeholder="00000-000"
+                                        maxLength={9}
                                         onBlur={() => {
                                             const clean = form.zip.replace(/\D/g, '')
                                             if (clean.length === 8) fetchCep()
