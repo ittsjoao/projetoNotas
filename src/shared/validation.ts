@@ -19,6 +19,21 @@ export const clientSchema = z.object({
     zip: z.string().min(1, 'CEP é obrigatório')
 })
 
+export const collaboratorSchema = z.object({
+    name: z.string().min(1, 'Nome é obrigatório'),
+    age: z.number().min(1, 'Idade deve ser maior que 0'),
+    cpf: z
+        .string()
+        .nullable()
+        .transform((v) => {
+            if (!v || v.trim() === '') return null
+            return v.replace(/\D/g, '')
+        })
+        .pipe(
+            z.string().length(11, 'CPF deve ter 11 dígitos').nullable()
+        )
+})
+
 export const noteItemSchema = z.object({
     description: z.string().min(1, 'Descrição é obrigatória'),
     quantity: z.number().min(1, 'Quantidade mínima é 1'),

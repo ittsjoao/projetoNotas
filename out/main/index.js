@@ -31,6 +31,13 @@ function _mergeNamespaces(n3, m2) {
   }
   return Object.freeze(Object.defineProperty(n3, Symbol.toStringTag, { value: "Module" }));
 }
+const collaborators = sqliteCore.sqliteTable("collaborators", {
+  id: sqliteCore.integer("id").primaryKey({ autoIncrement: true }),
+  name: sqliteCore.text("name").notNull(),
+  age: sqliteCore.integer("age").notNull(),
+  cpf: sqliteCore.text("cpf"),
+  createdAt: sqliteCore.text("created_at").notNull().default("CURRENT_TIMESTAMP")
+});
 const clients = sqliteCore.sqliteTable("clients", {
   id: sqliteCore.integer("id").primaryKey({ autoIncrement: true }),
   name: sqliteCore.text("name").notNull(),
@@ -62,6 +69,7 @@ const notes = sqliteCore.sqliteTable("notes", {
   totalItems: sqliteCore.real("total_items").notNull(),
   totalAccessories: sqliteCore.real("total_accessories").notNull(),
   totalGeneral: sqliteCore.real("total_general").notNull(),
+  collaboratorId: sqliteCore.integer("collaborator_id").references(() => collaborators.id),
   pdfPath: sqliteCore.text("pdf_path"),
   contractPdfPath: sqliteCore.text("contract_pdf_path"),
   createdAt: sqliteCore.text("created_at").notNull().default("CURRENT_TIMESTAMP")
@@ -85,6 +93,7 @@ const settings = sqliteCore.sqliteTable("settings", {
 const schema = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProperty({
   __proto__: null,
   clients,
+  collaborators,
   notes,
   settings
 }, Symbol.toStringTag, { value: "Module" }));
@@ -95,7 +104,7 @@ function initDatabase() {
   const dbDir = electron.app.getPath("userData");
   const dbPath = path.join(dbDir, "aluguel-notas.db");
   sqlite = new Database(dbPath);
-  sqlite.pragma("journal_mode = WAL");
+  sqlite.pragma("journal_mode = DELETE");
   sqlite.pragma("synchronous = NORMAL");
   sqlite.pragma("temp_store = MEMORY");
   sqlite.pragma("cache_size = -64000");
@@ -103,6 +112,14 @@ function initDatabase() {
   sqlite.pragma("foreign_keys = ON");
   db = betterSqlite3.drizzle(sqlite, { schema });
   sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS collaborators (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      age INTEGER NOT NULL,
+      cpf TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+    );
+
     CREATE TABLE IF NOT EXISTS clients (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL,
@@ -131,6 +148,7 @@ function initDatabase() {
       total_items REAL NOT NULL,
       total_accessories REAL NOT NULL,
       total_general REAL NOT NULL,
+      collaborator_id INTEGER REFERENCES collaborators(id),
       pdf_path TEXT,
       contract_pdf_path TEXT,
       created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
@@ -167,6 +185,8 @@ function initDatabase() {
     CREATE INDEX IF NOT EXISTS idx_notes_created_at ON notes(created_at);
     CREATE INDEX IF NOT EXISTS idx_notes_client_id ON notes(client_id);
     CREATE INDEX IF NOT EXISTS idx_notes_type ON notes(type);
+    CREATE INDEX IF NOT EXISTS idx_notes_collaborator_id ON notes(collaborator_id);
+    CREATE INDEX IF NOT EXISTS idx_collaborators_name ON collaborators(name);
   `);
   return db;
 }
@@ -190,6 +210,16 @@ const clientSchema = zod.z.object({
   city: zod.z.string().min(1, "Cidade é obrigatória"),
   state: zod.z.string().length(2, "UF deve ter 2 caracteres"),
   zip: zod.z.string().min(1, "CEP é obrigatório")
+});
+const collaboratorSchema = zod.z.object({
+  name: zod.z.string().min(1, "Nome é obrigatório"),
+  age: zod.z.number().min(1, "Idade deve ser maior que 0"),
+  cpf: zod.z.string().nullable().transform((v2) => {
+    if (!v2 || v2.trim() === "") return null;
+    return v2.replace(/\D/g, "");
+  }).pipe(
+    zod.z.string().length(11, "CPF deve ter 11 dígitos").nullable()
+  )
 });
 const noteItemSchema = zod.z.object({
   description: zod.z.string().min(1, "Descrição é obrigatória"),
@@ -227,68 +257,179 @@ zod.z.object({
   paymentMethodOptions: zod.z.array(zod.z.string()).default([]),
   noteNumberSequence: zod.z.number().min(1).default(1)
 });
+class Logger {
+  constructor() {
+    const logDir = path.join(electron.app.getPath("userData"), "logs");
+    if (!fs.existsSync(logDir)) {
+      fs.mkdirSync(logDir, { recursive: true });
+    }
+    const today = (/* @__PURE__ */ new Date()).toISOString().split("T")[0];
+    this.logFile = path.join(logDir, `app-${today}.log`);
+  }
+  formatLog(entry) {
+    return JSON.stringify(entry) + "\n";
+  }
+  writeLog(entry) {
+    try {
+      fs.appendFileSync(this.logFile, this.formatLog(entry));
+    } catch (error) {
+      console.error("Failed to write log:", error);
+    }
+  }
+  log(level, operation, details, duration) {
+    const entry = {
+      timestamp: (/* @__PURE__ */ new Date()).toISOString(),
+      level,
+      operation,
+      details,
+      duration
+    };
+    const message = `[${entry.timestamp}] ${level} ${operation}`;
+    switch (level) {
+      case "ERROR":
+        console.error(message, details);
+        break;
+      case "WARN":
+        console.warn(message, details);
+        break;
+      case "DEBUG":
+        console.debug(message, details);
+        break;
+      default:
+        console.log(message, details);
+    }
+    this.writeLog(entry);
+  }
+  info(operation, details, duration) {
+    this.log("INFO", operation, details, duration);
+  }
+  warn(operation, details, duration) {
+    this.log("WARN", operation, details, duration);
+  }
+  error(operation, details, duration) {
+    this.log("ERROR", operation, details, duration);
+  }
+  debug(operation, details, duration) {
+    this.log("DEBUG", operation, details, duration);
+  }
+  // Helper for timing operations
+  time(operation, fn) {
+    const start2 = Date.now();
+    try {
+      const result = fn();
+      const duration = Date.now() - start2;
+      this.info(operation, { status: "success", result }, duration);
+      return result;
+    } catch (error) {
+      const duration = Date.now() - start2;
+      this.error(operation, { status: "error", error: error.message, stack: error.stack }, duration);
+      throw error;
+    }
+  }
+  // Helper for async operations
+  async timeAsync(operation, fn) {
+    const start2 = Date.now();
+    try {
+      const result = await fn();
+      const duration = Date.now() - start2;
+      this.info(operation, { status: "success", result }, duration);
+      return result;
+    } catch (error) {
+      const duration = Date.now() - start2;
+      this.error(operation, { status: "error", error: error.message, stack: error.stack }, duration);
+      throw error;
+    }
+  }
+}
+const logger = new Logger();
 function registerClientHandlers() {
   electron.ipcMain.handle("clients:list", async (_event, search) => {
-    try {
+    return logger.timeAsync("CLIENT_SELECT", async () => {
+      logger.info("clients:list", { search: search || "all" });
       const db2 = getDb();
       if (search && search.trim()) {
         const term = `%${search.trim()}%`;
-        return db2.select().from(clients).where(drizzleOrm.or(drizzleOrm.like(clients.name, term), drizzleOrm.like(clients.cpf, term), drizzleOrm.like(clients.phone, term))).orderBy(clients.name).all();
+        const result2 = db2.select().from(clients).where(drizzleOrm.or(drizzleOrm.like(clients.name, term), drizzleOrm.like(clients.cpf, term), drizzleOrm.like(clients.phone, term))).orderBy(clients.name).all();
+        logger.info("clients:list:search_result", { count: result2.length, search: term });
+        return result2;
       }
-      return db2.select().from(clients).orderBy(clients.name).all();
-    } catch (error) {
-      console.error("Error in clients:list:", error);
-      throw new Error(error.message || "Erro ao listar clientes");
-    }
+      const result = db2.select().from(clients).orderBy(clients.name).all();
+      logger.info("clients:list:all_result", { count: result.length });
+      return result;
+    });
   });
   electron.ipcMain.handle("clients:get", async (_event, id) => {
-    try {
+    return logger.timeAsync("CLIENT_SELECT_BY_ID", async () => {
+      logger.info("clients:get", { id });
       const db2 = getDb();
       const result = db2.select().from(clients).where(drizzleOrm.eq(clients.id, id)).all();
-      return result[0] || null;
-    } catch (error) {
-      console.error("Error in clients:get:", error);
-      throw new Error(error.message || "Erro ao buscar cliente");
-    }
+      const client = result[0] || null;
+      logger.info("clients:get:result", { id, found: !!client });
+      return client;
+    });
   });
-  electron.ipcMain.handle(
-    "clients:create",
-    async (_event, data2) => {
-      try {
-        console.log("Creating client with data:", JSON.stringify(data2, null, 2));
-        const validated = clientSchema.parse(data2);
-        console.log("Validated client data:", JSON.stringify(validated, null, 2));
-        const db2 = getDb();
-        const result = db2.insert(clients).values({
-          ...validated,
-          createdAt: (/* @__PURE__ */ new Date()).toISOString()
-        }).returning().all();
-        return result[0];
-      } catch (error) {
-        console.error("Erro ao criar cliente:", error);
-        throw new Error(error.message || "Erro ao criar cliente");
-      }
-    }
-  );
+  electron.ipcMain.handle("clients:create", async (_event, data2) => {
+    return logger.timeAsync("CLIENT_INSERT", async () => {
+      logger.info("clients:create", {
+        data: {
+          name: data2.name,
+          cpf: data2.cpf?.slice(0, 3) + "***",
+          // Mask CPF for privacy
+          phone: data2.phone?.slice(0, 3) + "***",
+          city: data2.city
+        }
+      });
+      const validated = clientSchema.parse(data2);
+      logger.debug("clients:create:validated", { validated: { name: validated.name } });
+      const db2 = getDb();
+      const result = db2.insert(clients).values({
+        ...validated,
+        createdAt: (/* @__PURE__ */ new Date()).toISOString()
+      }).returning().all();
+      logger.info("clients:create:success", { id: result[0].id, name: result[0].name });
+      return result[0];
+    });
+  });
   electron.ipcMain.handle("clients:update", async (_event, id, data2) => {
-    try {
+    return logger.timeAsync("CLIENT_UPDATE", async () => {
+      logger.info("clients:update", {
+        id,
+        data: {
+          name: data2.name,
+          cpf: data2.cpf?.slice(0, 3) + "***",
+          phone: data2.phone?.slice(0, 3) + "***",
+          city: data2.city
+        }
+      });
       const validated = clientSchema.parse(data2);
       const db2 = getDb();
       const result = db2.update(clients).set(validated).where(drizzleOrm.eq(clients.id, id)).returning().all();
+      if (result.length === 0) {
+        logger.warn("clients:update:not_found", { id });
+        throw new Error("Cliente não encontrado");
+      }
+      logger.info("clients:update:success", { id, name: result[0].name });
       return result[0];
-    } catch (error) {
-      console.error("Erro ao atualizar cliente:", error);
-      throw new Error(error.message || "Erro ao atualizar cliente");
-    }
+    });
   });
   electron.ipcMain.handle("clients:delete", async (_event, id) => {
-    try {
+    return logger.timeAsync("CLIENT_DELETE", async () => {
+      logger.info("clients:delete", { id });
       const db2 = getDb();
-      db2.delete(clients).where(drizzleOrm.eq(clients.id, id)).run();
-    } catch (error) {
-      console.error("Erro ao excluir cliente:", error);
-      throw new Error(error.message || "Erro ao excluir cliente");
-    }
+      const associatedNotes = db2.select({ id: notes.id }).from(notes).where(drizzleOrm.eq(notes.clientId, id)).limit(1).all();
+      logger.debug("clients:delete:dependency_check", { id, associatedNotesCount: associatedNotes.length });
+      if (associatedNotes.length > 0) {
+        logger.warn("clients:delete:blocked_by_dependencies", { id, associatedNotesCount: associatedNotes.length });
+        throw new Error("Não é possível excluir cliente que possui notas associadas. Exclua as notas primeiro.");
+      }
+      const result = db2.delete(clients).where(drizzleOrm.eq(clients.id, id)).run();
+      logger.debug("clients:delete:result", { id, changes: result.changes });
+      if (result.changes === 0) {
+        logger.warn("clients:delete:not_found", { id });
+        throw new Error("Cliente não encontrado ou já foi excluído");
+      }
+      logger.info("clients:delete:success", { id });
+    });
   });
 }
 var commonjsGlobal = typeof globalThis !== "undefined" ? globalThis : typeof window !== "undefined" ? window : typeof global !== "undefined" ? global : typeof self !== "undefined" ? self : {};
@@ -226446,8 +226587,6 @@ const noteStyles = StyleSheet.create({
     fontFamily: "Helvetica"
   },
   header: {
-    flexDirection: "row",
-    justifyContent: "space-between",
     alignItems: "center",
     marginBottom: 15,
     borderBottomWidth: 2,
@@ -226455,8 +226594,8 @@ const noteStyles = StyleSheet.create({
     borderBottomStyle: "solid",
     paddingBottom: 10
   },
-  logo: { width: 80, height: 80 },
-  companyInfo: { textAlign: "right", flex: 1, marginLeft: 15 },
+  logo: { width: 90, height: 90, marginBottom: 4 },
+  companyInfo: { textAlign: "center", marginTop: 2 },
   companyName: { fontSize: 16, fontFamily: "Helvetica-Bold", marginBottom: 4 },
   title: {
     fontSize: 12,
@@ -226477,7 +226616,7 @@ const noteStyles = StyleSheet.create({
     paddingBottom: 3
   },
   row: { flexDirection: "row", marginBottom: 2 },
-  label: { fontFamily: "Helvetica-Bold", width: 100 },
+  label: { fontFamily: "Helvetica-Bold", width: 60 },
   value: { flex: 1 },
   table: { marginTop: 6 },
   tableHeader: {
@@ -226611,7 +226750,7 @@ const contractStyles = StyleSheet.create({
     marginBottom: 4,
     marginTop: 40
   },
-  signatureRow: { flexDirection: "row", justifyContent: "space-around", marginTop: 20 },
+  signatureRow: { flexDirection: "row", justifyContent: "space-around", marginTop: 20, gap: 40 },
   dateSection: { marginTop: 30, textAlign: "center" },
   footer: {
     position: "absolute",
@@ -226646,12 +226785,20 @@ function formatCpf(cpf) {
   const digits = cpf.replace(/\D/g, "");
   return digits.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, "$1.$2.$3-$4");
 }
+function formatPhone(phone) {
+  if (!phone) return "";
+  const digits = phone.replace(/\D/g, "");
+  if (digits.length <= 10) {
+    return digits.replace(/(\d{2})(\d{4})(\d{4})/, "($1) $2-$3");
+  }
+  return digits.replace(/(\d{2})(\d{5})(\d{4})/, "($1) $2-$3");
+}
 function formatDate(d2) {
   if (!d2) return "___/___/______";
   const date = new Date(d2);
   return date.toLocaleDateString("pt-BR");
 }
-function NoteDocument({ note, client, settings: settings2 }) {
+function NoteDocument({ note, client, settings: settings2, collaboratorName }) {
   const typeLabel = note.type === "vestido" ? "Vestidos" : "Ternos";
   return React.createElement(
     Document,
@@ -226667,10 +226814,9 @@ function NoteDocument({ note, client, settings: settings2 }) {
         React.createElement(
           View,
           { style: noteStyles.companyInfo },
-          React.createElement(Text, { style: noteStyles.companyName }, settings2.companyName),
-          React.createElement(Text, null, settings2.companyAddress),
-          settings2.companyPhones ? React.createElement(Text, null, `Tel: ${settings2.companyPhones}`) : null,
-          settings2.companyInstagram ? React.createElement(Text, null, `Instagram: ${settings2.companyInstagram}`) : null
+          ...settings2.companyPhones.map(
+            (phone, i2) => React.createElement(Text, { key: String(i2) }, phone)
+          )
         )
       ),
       // Note info
@@ -226713,7 +226859,7 @@ function NoteDocument({ note, client, settings: settings2 }) {
           View,
           { style: noteStyles.row },
           React.createElement(Text, { style: noteStyles.label }, "Telefone:"),
-          React.createElement(Text, { style: noteStyles.value }, client.phone)
+          React.createElement(Text, { style: noteStyles.value }, formatPhone(client.phone))
         ),
         client.email ? React.createElement(
           View,
@@ -226805,15 +226951,13 @@ function NoteDocument({ note, client, settings: settings2 }) {
           View,
           { style: noteStyles.signatureBlock },
           React.createElement(View, { style: noteStyles.signatureLine }),
-          React.createElement(Text, null, "Contratante"),
-          React.createElement(Text, { style: noteStyles.signatureLabel }, client.name)
+          React.createElement(Text, null, client.name)
         ),
         React.createElement(
           View,
           { style: noteStyles.signatureBlock },
           React.createElement(View, { style: noteStyles.signatureLine }),
-          React.createElement(Text, null, "Contratada"),
-          React.createElement(Text, { style: noteStyles.signatureLabel }, settings2.companyName)
+          React.createElement(Text, null, collaboratorName || settings2.companyName)
         )
       ),
       // Footer
@@ -226824,13 +226968,13 @@ function NoteDocument({ note, client, settings: settings2 }) {
         React.createElement(
           Text,
           null,
-          `${settings2.companyPhones}${settings2.companyInstagram ? ` | ${settings2.companyInstagram}` : ""}`
+          `${settings2.companyPhones.join(" | ")}${settings2.companyInstagram ? ` | ${settings2.companyInstagram}` : ""}`
         )
       )
     )
   );
 }
-function ContractDocumentPdf({ note, client, settings: settings2, dateFrom, dateTo }) {
+function ContractDocumentPdf({ note, client, settings: settings2, dateFrom, dateTo, collaboratorName }) {
   const typeLabel = note.type === "vestido" ? "Vestidos" : "Ternos";
   const itemDescriptions = note.items.map((i2) => i2.description).join(", ");
   const checkedAccessories = note.accessories.filter((a2) => a2.checked).map((a2) => a2.name).join(", ");
@@ -226940,7 +227084,22 @@ function ContractDocumentPdf({ note, client, settings: settings2, dateFrom, date
         `${settings2.companyAddress || "________________________________"}, ______ de ____________________ de ${(/* @__PURE__ */ new Date()).getFullYear()}.`
       ),
       // Signatures
-      React.createElement(Text, null, `Assinatura ${note.type === "vestido" ? "Locatária" : "Locatário"}`),
+      React.createElement(
+        View,
+        { style: contractStyles.signatureRow },
+        React.createElement(
+          View,
+          { style: contractStyles.signatureBlock },
+          React.createElement(View, { style: contractStyles.signatureLine }),
+          React.createElement(Text, { style: { textAlign: "center", fontSize: 11 } }, client.name)
+        ),
+        React.createElement(
+          View,
+          { style: contractStyles.signatureBlock },
+          React.createElement(View, { style: contractStyles.signatureLine }),
+          React.createElement(Text, { style: { textAlign: "center", fontSize: 11 } }, collaboratorName || settings2.companyRepresentative || settings2.companyName)
+        )
+      ),
       // Footer with Logo (Fixed on every page)
       settings2.companyLogo ? React.createElement(
         View,
@@ -226954,273 +227113,390 @@ function ContractDocumentPdf({ note, client, settings: settings2, dateFrom, date
   );
 }
 async function generatePdf(data2) {
-  const outputFolder = data2.settings.pdfOutputFolder || path.join(electron.app.getPath("documents"), "NotasServico");
-  if (!fs.existsSync(outputFolder)) {
-    fs.mkdirSync(outputFolder, { recursive: true });
-  }
-  const baseName = `nota_${data2.note.noteNumber}_${data2.note.year}`;
-  const pdfPath = path.join(outputFolder, `${baseName}.pdf`);
-  let logoBuffer = null;
-  if (data2.settings.companyLogo && fs.existsSync(data2.settings.companyLogo)) {
-    try {
-      logoBuffer = fs.readFileSync(data2.settings.companyLogo);
-    } catch (e2) {
-      console.error("Error reading logo file:", e2);
+  return logger.timeAsync("PDF_GENERATE", async () => {
+    logger.info("pdf:generate", {
+      noteNumber: data2.note.noteNumber,
+      year: data2.note.year,
+      type: data2.note.type,
+      clientName: data2.client.name,
+      generateContract: data2.generateContract,
+      totalGeneral: data2.note.totalGeneral,
+      itemsCount: data2.note.items.length,
+      accessoriesCount: data2.note.accessories.filter((a2) => a2.checked).length
+    });
+    const outputFolder = data2.settings.pdfOutputFolder || path.join(electron.app.getPath("documents"), "NotasServico");
+    logger.debug("pdf:generate:setup", { outputFolder });
+    if (!fs.existsSync(outputFolder)) {
+      fs.mkdirSync(outputFolder, { recursive: true });
+      logger.debug("pdf:generate:folder_created", { outputFolder });
     }
-  }
-  const docProps = {
-    ...data2,
-    settings: {
-      ...data2.settings,
-      companyLogo: logoBuffer || null
+    const baseName = `nota_${data2.note.noteNumber}_${data2.note.year}`;
+    const pdfPath = path.join(outputFolder, `${baseName}.pdf`);
+    let logoBuffer = null;
+    if (data2.settings.companyLogo && fs.existsSync(data2.settings.companyLogo)) {
+      try {
+        logoBuffer = fs.readFileSync(data2.settings.companyLogo);
+        logger.debug("pdf:generate:logo_loaded", { logoPath: data2.settings.companyLogo, sizeKB: Math.round(logoBuffer.length / 1024) });
+      } catch (e2) {
+        logger.error("pdf:generate:logo_error", { error: e2.message, logoPath: data2.settings.companyLogo });
+      }
     }
-  };
-  const noteDoc = React.createElement(NoteDocument, docProps);
-  await index.renderToFile(noteDoc, pdfPath);
-  let contractPdfPath;
-  if (data2.generateContract) {
-    contractPdfPath = path.join(outputFolder, `${baseName}_contrato.pdf`);
-    const contractDoc = React.createElement(ContractDocumentPdf, docProps);
-    await index.renderToFile(contractDoc, contractPdfPath);
-  }
-  return { pdfPath, contractPdfPath };
+    const docProps = {
+      ...data2,
+      settings: {
+        ...data2.settings,
+        companyLogo: logoBuffer || null
+      }
+    };
+    logger.debug("pdf:generate:note_start", { pdfPath });
+    const noteDoc = React.createElement(NoteDocument, docProps);
+    await index.renderToFile(noteDoc, pdfPath);
+    logger.debug("pdf:generate:note_complete", { pdfPath });
+    let contractPdfPath;
+    if (data2.generateContract) {
+      contractPdfPath = path.join(outputFolder, `${baseName}_contrato.pdf`);
+      logger.debug("pdf:generate:contract_start", { contractPdfPath });
+      const contractDoc = React.createElement(ContractDocumentPdf, docProps);
+      await index.renderToFile(contractDoc, contractPdfPath);
+      logger.debug("pdf:generate:contract_complete", { contractPdfPath });
+    }
+    logger.info("pdf:generate:success", {
+      noteNumber: data2.note.noteNumber,
+      year: data2.note.year,
+      pdfPath,
+      contractPdfPath,
+      contractGenerated: !!contractPdfPath
+    });
+    return { pdfPath, contractPdfPath };
+  });
 }
 function registerNoteHandlers() {
   electron.ipcMain.handle("notes:list", async (_event, filters) => {
-    try {
-      const sqlite2 = getSqlite();
-      const page = filters?.page || 1;
-      const limit = filters?.limit || 20;
-      const offset2 = (page - 1) * limit;
-      let baseQuery = `
+    return logger.timeAsync("NOTES_SELECT", async () => {
+      logger.info("notes:list", { filters });
+      try {
+        const sqlite2 = getSqlite();
+        const page = filters?.page || 1;
+        const limit = filters?.limit || 20;
+        const offset2 = (page - 1) * limit;
+        let baseQuery = `
                 FROM notes n
                 LEFT JOIN clients c ON n.client_id = c.id
+                LEFT JOIN collaborators col ON n.collaborator_id = col.id
                 WHERE 1=1
             `;
-      const params = [];
-      if (filters?.dateFrom) {
-        baseQuery += " AND n.created_at >= ?";
-        params.push(filters.dateFrom);
-      }
-      if (filters?.dateTo) {
-        baseQuery += " AND n.created_at <= ?";
-        params.push(filters.dateTo + " 23:59:59");
-      }
-      if (filters?.clientId) {
-        baseQuery += " AND n.client_id = ?";
-        params.push(filters.clientId);
-      }
-      if (filters?.type) {
-        baseQuery += " AND n.type = ?";
-        params.push(filters.type);
-      }
-      if (filters?.search) {
-        baseQuery += " AND (c.name LIKE ? OR CAST(n.note_number AS TEXT) LIKE ?)";
-        params.push(`%${filters.search}%`, `%${filters.search}%`);
-      }
-      const countQuery = `SELECT COUNT(*) as total ${baseQuery}`;
-      const countResult = sqlite2.prepare(countQuery).get(...params);
-      const total = countResult.total;
-      const dataQuery = `
-                SELECT n.*, c.name as client_name, c.cpf as client_cpf
+        const params = [];
+        if (filters?.dateFrom) {
+          baseQuery += " AND n.created_at >= ?";
+          params.push(filters.dateFrom);
+        }
+        if (filters?.dateTo) {
+          baseQuery += " AND n.created_at <= ?";
+          params.push(filters.dateTo + " 23:59:59");
+        }
+        if (filters?.clientId) {
+          baseQuery += " AND n.client_id = ?";
+          params.push(filters.clientId);
+        }
+        if (filters?.collaboratorId) {
+          baseQuery += " AND n.collaborator_id = ?";
+          params.push(filters.collaboratorId);
+        }
+        if (filters?.type) {
+          baseQuery += " AND n.type = ?";
+          params.push(filters.type);
+        }
+        if (filters?.search) {
+          baseQuery += " AND (c.name LIKE ? OR CAST(n.note_number AS TEXT) LIKE ?)";
+          params.push(`%${filters.search}%`, `%${filters.search}%`);
+        }
+        const countQuery = `SELECT COUNT(*) as total ${baseQuery}`;
+        const countResult = sqlite2.prepare(countQuery).get(...params);
+        const total = countResult.total;
+        const dataQuery = `
+                SELECT n.*, c.name as client_name, c.cpf as client_cpf, col.name as collaborator_name
                 ${baseQuery}
                 ORDER BY n.created_at DESC
                 LIMIT ? OFFSET ?
             `;
-      const rows = sqlite2.prepare(dataQuery).all(...params, limit, offset2);
-      const notes2 = rows.map((row) => ({
-        id: row.id,
-        noteNumber: row.note_number,
-        year: row.year,
-        type: row.type,
-        clientId: row.client_id,
-        items: JSON.parse(row.items || "[]"),
-        accessories: JSON.parse(row.accessories || "[]"),
-        paymentMethods: JSON.parse(row.payment_methods || "[]"),
-        totalItems: row.total_items,
-        totalAccessories: row.total_accessories,
-        totalGeneral: row.total_general,
-        pdfPath: row.pdf_path,
-        contractPdfPath: row.contract_pdf_path,
-        createdAt: row.created_at,
-        clientName: row.client_name,
-        clientCpf: row.client_cpf
-      }));
-      return { notes: notes2, total };
-    } catch (error) {
-      console.error("Error in notes:list:", error);
-      throw new Error(error.message || "Erro ao listar notas");
-    }
+        const rows = sqlite2.prepare(dataQuery).all(...params, limit, offset2);
+        const notes2 = rows.map((row) => ({
+          id: row.id,
+          noteNumber: row.note_number,
+          year: row.year,
+          type: row.type,
+          clientId: row.client_id,
+          items: JSON.parse(row.items || "[]"),
+          accessories: JSON.parse(row.accessories || "[]"),
+          paymentMethods: JSON.parse(row.payment_methods || "[]"),
+          totalItems: row.total_items,
+          totalAccessories: row.total_accessories,
+          totalGeneral: row.total_general,
+          collaboratorId: row.collaborator_id || null,
+          pdfPath: row.pdf_path,
+          contractPdfPath: row.contract_pdf_path,
+          createdAt: row.created_at,
+          clientName: row.client_name,
+          clientCpf: row.client_cpf,
+          collaboratorName: row.collaborator_name || void 0
+        }));
+        logger.info("notes:list:result", { notesCount: notes2.length, total, page: filters?.page || 1 });
+        return { notes: notes2, total };
+      } catch (error) {
+        logger.error("notes:list:error", { error: error.message, filters });
+        throw new Error(error.message || "Erro ao listar notas");
+      }
+    });
   });
   electron.ipcMain.handle("notes:create", async (_event, data2) => {
-    const db2 = getDb();
-    const sqlite2 = getSqlite();
-    try {
-      const currentYear = (/* @__PURE__ */ new Date()).getFullYear();
-      const settingsRow = sqlite2.prepare("SELECT note_number_sequence FROM settings WHERE id = 1").get();
-      const noteNumber = settingsRow?.note_number_sequence || 1;
-      const clientRow = db2.select().from(clients).where(drizzleOrm.eq(clients.id, data2.clientId)).all()[0];
-      if (!clientRow) throw new Error("Cliente não encontrado");
-      const settingsFullRow = sqlite2.prepare("SELECT * FROM settings WHERE id = 1").get();
-      const now = (/* @__PURE__ */ new Date()).toISOString().replace("T", " ").substring(0, 19);
-      const result = db2.insert(notes).values({
-        noteNumber,
-        year: currentYear,
+    return logger.timeAsync("NOTE_INSERT", async () => {
+      logger.info("notes:create", {
         type: data2.type,
         clientId: data2.clientId,
-        items: JSON.stringify(data2.items),
-        accessories: JSON.stringify(data2.accessories),
-        paymentMethods: JSON.stringify(data2.paymentMethods),
-        totalItems: data2.totalItems,
-        totalAccessories: data2.totalAccessories,
         totalGeneral: data2.totalGeneral,
-        createdAt: now
-      }).returning().all();
-      const note = result[0];
+        generateContract: data2.generateContract,
+        itemsCount: data2.items?.length || 0,
+        accessoriesCount: data2.accessories?.filter((a2) => a2.checked)?.length || 0
+      });
+      const db2 = getDb();
+      const sqlite2 = getSqlite();
       try {
-        const pdfResult = await generatePdf({
-          note: {
-            ...note,
+        const currentYear = (/* @__PURE__ */ new Date()).getFullYear();
+        const settingsRow = sqlite2.prepare("SELECT note_number_sequence FROM settings WHERE id = 1").get();
+        const noteNumber = settingsRow?.note_number_sequence || 1;
+        const clientRow = db2.select().from(clients).where(drizzleOrm.eq(clients.id, data2.clientId)).all()[0];
+        if (!clientRow) throw new Error("Cliente não encontrado");
+        let collaboratorName;
+        if (data2.collaboratorId) {
+          const collabRow = sqlite2.prepare("SELECT name FROM collaborators WHERE id = ?").get(data2.collaboratorId);
+          if (collabRow) collaboratorName = collabRow.name;
+        }
+        const settingsFullRow = sqlite2.prepare("SELECT * FROM settings WHERE id = 1").get();
+        const now = (/* @__PURE__ */ new Date()).toISOString().replace("T", " ").substring(0, 19);
+        const result = db2.insert(notes).values({
+          noteNumber,
+          year: currentYear,
+          type: data2.type,
+          clientId: data2.clientId,
+          collaboratorId: data2.collaboratorId || null,
+          items: JSON.stringify(data2.items),
+          accessories: JSON.stringify(data2.accessories),
+          paymentMethods: JSON.stringify(data2.paymentMethods),
+          totalItems: data2.totalItems,
+          totalAccessories: data2.totalAccessories,
+          totalGeneral: data2.totalGeneral,
+          createdAt: now
+        }).returning().all();
+        const note = result[0];
+        try {
+          const pdfResult = await generatePdf({
+            note: {
+              ...note,
+              items: data2.items,
+              accessories: data2.accessories,
+              paymentMethods: data2.paymentMethods,
+              noteNumber,
+              year: currentYear,
+              type: data2.type
+            },
+            client: clientRow,
+            settings: {
+              companyName: settingsFullRow.company_name || "",
+              companyLogo: settingsFullRow.company_logo || null,
+              companyAddress: settingsFullRow.company_address || "",
+              companyInstagram: settingsFullRow.company_instagram || "",
+              companyPhones: JSON.parse(settingsFullRow.company_phones || "[]"),
+              companyCnpj: settingsFullRow.company_cnpj || "",
+              companyRepresentative: settingsFullRow.company_representative || "",
+              pdfOutputFolder: settingsFullRow.pdf_output_folder || ""
+            },
+            generateContract: data2.generateContract,
+            dateFrom: data2.dateFrom,
+            dateTo: data2.dateTo,
+            collaboratorName
+          });
+          db2.update(notes).set({
+            pdfPath: pdfResult.pdfPath,
+            contractPdfPath: pdfResult.contractPdfPath || null
+          }).where(drizzleOrm.eq(notes.id, note.id)).run();
+          sqlite2.prepare("UPDATE settings SET note_number_sequence = note_number_sequence + 1 WHERE id = 1").run();
+          const createdNote = {
+            id: note.id,
+            noteNumber,
+            year: currentYear,
+            type: data2.type,
+            clientId: data2.clientId,
             items: data2.items,
             accessories: data2.accessories,
             paymentMethods: data2.paymentMethods,
-            noteNumber,
-            year: currentYear,
-            type: data2.type
-          },
-          client: clientRow,
-          settings: {
-            companyName: settingsFullRow.company_name || "Empresa",
-            companyLogo: settingsFullRow.company_logo || null,
-            companyAddress: settingsFullRow.company_address || "",
-            companyInstagram: settingsFullRow.company_instagram || "",
-            companyPhones: settingsFullRow.company_phones || "",
-            companyCnpj: settingsFullRow.company_cnpj || "",
-            companyRepresentative: settingsFullRow.company_representative || "",
-            pdfOutputFolder: settingsFullRow.pdf_output_folder || ""
-          },
-          generateContract: data2.generateContract,
-          dateFrom: data2.dateFrom,
-          dateTo: data2.dateTo
-        });
-        db2.update(notes).set({
-          pdfPath: pdfResult.pdfPath,
-          contractPdfPath: pdfResult.contractPdfPath || null
-        }).where(drizzleOrm.eq(notes.id, note.id)).run();
-        sqlite2.prepare("UPDATE settings SET note_number_sequence = note_number_sequence + 1 WHERE id = 1").run();
-        return {
-          ...note,
-          items: data2.items,
-          accessories: data2.accessories,
-          paymentMethods: data2.paymentMethods,
-          pdfPath: pdfResult.pdfPath,
-          contractPdfPath: pdfResult.contractPdfPath || null,
-          clientName: clientRow.name,
-          clientCpf: clientRow.cpf
-        };
-      } catch (pdfError) {
-        db2.delete(notes).where(drizzleOrm.eq(notes.id, note.id)).run();
-        throw pdfError;
+            totalItems: data2.totalItems,
+            totalAccessories: data2.totalAccessories,
+            totalGeneral: data2.totalGeneral,
+            collaboratorId: data2.collaboratorId || null,
+            pdfPath: pdfResult.pdfPath,
+            contractPdfPath: pdfResult.contractPdfPath || null,
+            createdAt: now,
+            clientName: clientRow.name,
+            clientCpf: clientRow.cpf,
+            collaboratorName
+          };
+          logger.info("notes:create:success", {
+            id: createdNote.id,
+            noteNumber: createdNote.noteNumber,
+            year: createdNote.year,
+            type: createdNote.type,
+            clientName: clientRow.name,
+            totalGeneral: createdNote.totalGeneral,
+            pdfGenerated: !!createdNote.pdfPath,
+            contractGenerated: !!createdNote.contractPdfPath,
+            contractPdfPath: createdNote.contractPdfPath
+          });
+          return createdNote;
+        } catch (pdfError) {
+          logger.error("notes:create:pdf_error", { error: pdfError.message, noteId: note.id });
+          db2.delete(notes).where(drizzleOrm.eq(notes.id, note.id)).run();
+          logger.info("notes:create:cleanup", { noteId: note.id });
+          throw pdfError;
+        }
+      } catch (error) {
+        logger.error("notes:create:error", { error: error.message, data: { type: data2.type, clientId: data2.clientId } });
+        throw new Error(error.message || "Erro ao criar nota");
       }
-    } catch (error) {
-      console.error("Error in notes:create:", error);
-      throw new Error(error.message || "Erro ao criar nota");
-    }
+    });
   });
   electron.ipcMain.handle("notes:delete", async (_event, id) => {
-    try {
+    return logger.timeAsync("NOTE_DELETE", async () => {
+      logger.info("notes:delete", { id });
       const db2 = getDb();
-      db2.delete(notes).where(drizzleOrm.eq(notes.id, id)).run();
-    } catch (error) {
-      console.error("Error in notes:delete:", error);
-      throw new Error(error.message || "Erro ao excluir nota");
-    }
+      const result = db2.delete(notes).where(drizzleOrm.eq(notes.id, id)).run();
+      logger.debug("notes:delete:result", { id, changes: result.changes });
+      if (result.changes === 0) {
+        logger.warn("notes:delete:not_found", { id });
+        throw new Error("Nota não encontrada ou já foi excluída");
+      }
+      logger.info("notes:delete:success", { id });
+    });
   });
   electron.ipcMain.handle("notes:getNextNumber", async () => {
-    try {
+    return logger.timeAsync("NOTES_GET_NEXT_NUMBER", async () => {
+      logger.debug("notes:getNextNumber", {});
       const sqlite2 = getSqlite();
       const row = sqlite2.prepare("SELECT note_number_sequence FROM settings WHERE id = 1").get();
-      return {
+      const result = {
         number: row?.note_number_sequence || 1,
         year: (/* @__PURE__ */ new Date()).getFullYear()
       };
-    } catch (error) {
-      console.error("Error in notes:getNextNumber:", error);
-      throw new Error(error.message || "Erro ao buscar número da nota");
-    }
+      logger.debug("notes:getNextNumber:result", result);
+      return result;
+    });
   });
 }
 function registerSettingsHandlers() {
   electron.ipcMain.handle("settings:get", async () => {
-    try {
-      const sqlite2 = getSqlite();
-      const migrations = [
-        'ALTER TABLE settings ADD COLUMN company_cnpj TEXT NOT NULL DEFAULT ""',
-        'ALTER TABLE settings ADD COLUMN company_representative TEXT NOT NULL DEFAULT ""',
-        'ALTER TABLE settings ADD COLUMN company_zip TEXT NOT NULL DEFAULT ""',
-        'ALTER TABLE settings ADD COLUMN company_street TEXT NOT NULL DEFAULT ""',
-        'ALTER TABLE settings ADD COLUMN company_number TEXT NOT NULL DEFAULT ""',
-        'ALTER TABLE settings ADD COLUMN company_complement TEXT NOT NULL DEFAULT ""',
-        'ALTER TABLE settings ADD COLUMN company_neighborhood TEXT NOT NULL DEFAULT ""',
-        'ALTER TABLE settings ADD COLUMN company_city TEXT NOT NULL DEFAULT ""',
-        'ALTER TABLE settings ADD COLUMN company_state TEXT NOT NULL DEFAULT ""'
-      ];
-      for (const query of migrations) {
-        try {
-          sqlite2.exec(query);
-        } catch {
-        }
-      }
-      const row = sqlite2.prepare("SELECT * FROM settings WHERE id = 1").get();
-      if (!row) return null;
-      let pdfFolder = row.pdf_output_folder;
-      if (!pdfFolder) {
-        pdfFolder = path.join(electron.app.getPath("documents"), "NotasServico");
-      }
-      let phones = [];
+    return logger.timeAsync("SETTINGS_SELECT", async () => {
+      logger.debug("settings:get", {});
       try {
-        if (row.company_phones.startsWith("[")) {
-          phones = JSON.parse(row.company_phones);
-        } else if (row.company_phones) {
-          phones = [row.company_phones];
+        const sqlite2 = getSqlite();
+        const migrations = [
+          'ALTER TABLE settings ADD COLUMN company_cnpj TEXT NOT NULL DEFAULT ""',
+          'ALTER TABLE settings ADD COLUMN company_representative TEXT NOT NULL DEFAULT ""',
+          'ALTER TABLE settings ADD COLUMN company_zip TEXT NOT NULL DEFAULT ""',
+          'ALTER TABLE settings ADD COLUMN company_street TEXT NOT NULL DEFAULT ""',
+          'ALTER TABLE settings ADD COLUMN company_number TEXT NOT NULL DEFAULT ""',
+          'ALTER TABLE settings ADD COLUMN company_complement TEXT NOT NULL DEFAULT ""',
+          'ALTER TABLE settings ADD COLUMN company_neighborhood TEXT NOT NULL DEFAULT ""',
+          'ALTER TABLE settings ADD COLUMN company_city TEXT NOT NULL DEFAULT ""',
+          'ALTER TABLE settings ADD COLUMN company_state TEXT NOT NULL DEFAULT ""'
+        ];
+        for (const query of migrations) {
+          try {
+            sqlite2.exec(query);
+          } catch {
+          }
         }
-      } catch {
-        phones = [];
+        const row = sqlite2.prepare("SELECT * FROM settings WHERE id = 1").get();
+        if (!row) return null;
+        let pdfFolder = row.pdf_output_folder;
+        if (!pdfFolder) {
+          pdfFolder = path.join(electron.app.getPath("documents"), "NotasServico");
+        }
+        let phones = [];
+        try {
+          if (row.company_phones.startsWith("[")) {
+            phones = JSON.parse(row.company_phones);
+          } else if (row.company_phones) {
+            phones = [row.company_phones];
+          }
+        } catch {
+          phones = [];
+        }
+        return {
+          id: row.id,
+          companyName: row.company_name || "",
+          companyLogo: row.company_logo || null,
+          // Address
+          companyZip: row.company_zip || "",
+          companyStreet: row.company_street || (row.company_address || ""),
+          // Fallback to old address
+          companyNumber: row.company_number || "",
+          companyComplement: row.company_complement || "",
+          companyNeighborhood: row.company_neighborhood || "",
+          companyCity: row.company_city || "",
+          companyState: row.company_state || "",
+          // Contact
+          companyInstagram: row.company_instagram || "",
+          companyPhones: phones,
+          companyCnpj: row.company_cnpj || "",
+          companyRepresentative: row.company_representative || "",
+          pdfOutputFolder: pdfFolder,
+          accessoriesVestido: JSON.parse(row.accessories_vestido || "[]"),
+          accessoriesTerno: JSON.parse(row.accessories_terno || "[]"),
+          paymentMethodOptions: JSON.parse(row.payment_method_options || "[]"),
+          noteNumberSequence: row.note_number_sequence || 1
+        };
+        const settings2 = {
+          id: row.id,
+          companyName: row.company_name || "",
+          companyLogo: row.company_logo || null,
+          companyZip: row.company_zip || "",
+          companyStreet: row.company_street || (row.company_address || ""),
+          companyNumber: row.company_number || "",
+          companyComplement: row.company_complement || "",
+          companyNeighborhood: row.company_neighborhood || "",
+          companyCity: row.company_city || "",
+          companyState: row.company_state || "",
+          companyInstagram: row.company_instagram || "",
+          companyPhones: phones,
+          companyCnpj: row.company_cnpj || "",
+          companyRepresentative: row.company_representative || "",
+          pdfOutputFolder: pdfFolder,
+          accessoriesVestido: JSON.parse(row.accessories_vestido || "[]"),
+          accessoriesTerno: JSON.parse(row.accessories_terno || "[]"),
+          paymentMethodOptions: JSON.parse(row.payment_method_options || "[]"),
+          noteNumberSequence: row.note_number_sequence || 1
+        };
+        logger.debug("settings:get:result", { hasLogo: !!settings2.companyLogo, companyName: settings2.companyName || "not set" });
+        return settings2;
+      } catch (error) {
+        logger.error("settings:get:error", { error: error.message });
+        throw new Error(error.message || "Erro ao carregar configurações");
       }
-      return {
-        id: row.id,
-        companyName: row.company_name || "",
-        companyLogo: row.company_logo || null,
-        // Address
-        companyZip: row.company_zip || "",
-        companyStreet: row.company_street || (row.company_address || ""),
-        // Fallback to old address
-        companyNumber: row.company_number || "",
-        companyComplement: row.company_complement || "",
-        companyNeighborhood: row.company_neighborhood || "",
-        companyCity: row.company_city || "",
-        companyState: row.company_state || "",
-        // Contact
-        companyInstagram: row.company_instagram || "",
-        companyPhones: phones,
-        companyCnpj: row.company_cnpj || "",
-        companyRepresentative: row.company_representative || "",
-        pdfOutputFolder: pdfFolder,
-        accessoriesVestido: JSON.parse(row.accessories_vestido || "[]"),
-        accessoriesTerno: JSON.parse(row.accessories_terno || "[]"),
-        paymentMethodOptions: JSON.parse(row.payment_method_options || "[]"),
-        noteNumberSequence: row.note_number_sequence || 1
-      };
-    } catch (error) {
-      console.error("Error in settings:get:", error);
-      throw new Error(error.message || "Erro ao carregar configurações");
-    }
+    });
   });
   electron.ipcMain.handle("settings:update", async (_event, data2) => {
-    try {
-      const sqlite2 = getSqlite();
-      sqlite2.prepare(
-        `UPDATE settings SET
+    return logger.timeAsync("SETTINGS_UPDATE", async () => {
+      logger.info("settings:update", {
+        companyName: data2.companyName,
+        hasLogo: !!data2.companyLogo,
+        pdfOutputFolder: data2.pdfOutputFolder || "not set",
+        accessoriesVestidoCount: data2.accessoriesVestido?.length || 0,
+        accessoriesTernoCount: data2.accessoriesTerno?.length || 0,
+        paymentMethodsCount: data2.paymentMethodOptions?.length || 0
+      });
+      try {
+        const sqlite2 = getSqlite();
+        sqlite2.prepare(
+          `UPDATE settings SET
                 company_name = ?,
                 company_logo = ?,
                 company_zip = ?,
@@ -227240,101 +227516,165 @@ function registerSettingsHandlers() {
                 payment_method_options = ?,
                 note_number_sequence = ?
             WHERE id = 1`
-      ).run(
-        data2.companyName,
-        data2.companyLogo,
-        data2.companyZip,
-        data2.companyStreet,
-        data2.companyNumber,
-        data2.companyComplement,
-        data2.companyNeighborhood,
-        data2.companyCity,
-        data2.companyState,
-        data2.companyInstagram,
-        JSON.stringify(data2.companyPhones),
-        data2.companyCnpj,
-        data2.companyRepresentative,
-        data2.pdfOutputFolder,
-        JSON.stringify(data2.accessoriesVestido),
-        JSON.stringify(data2.accessoriesTerno),
-        JSON.stringify(data2.paymentMethodOptions),
-        data2.noteNumberSequence
-      );
-      return { id: 1, ...data2 };
-    } catch (error) {
-      console.error("Error in settings:update:", error);
-      throw new Error(error.message || "Erro ao salvar configurações");
-    }
+        ).run(
+          data2.companyName,
+          data2.companyLogo,
+          data2.companyZip,
+          data2.companyStreet,
+          data2.companyNumber,
+          data2.companyComplement,
+          data2.companyNeighborhood,
+          data2.companyCity,
+          data2.companyState,
+          data2.companyInstagram,
+          JSON.stringify(data2.companyPhones),
+          data2.companyCnpj,
+          data2.companyRepresentative,
+          data2.pdfOutputFolder,
+          JSON.stringify(data2.accessoriesVestido),
+          JSON.stringify(data2.accessoriesTerno),
+          JSON.stringify(data2.paymentMethodOptions),
+          data2.noteNumberSequence
+        );
+        const updatedSettings = { id: 1, ...data2 };
+        logger.info("settings:update:success", {
+          companyName: updatedSettings.companyName,
+          hasLogo: !!updatedSettings.companyLogo
+        });
+        return updatedSettings;
+      } catch (error) {
+        logger.error("settings:update:error", { error: error.message });
+        throw new Error(error.message || "Erro ao salvar configurações");
+      }
+    });
   });
   electron.ipcMain.handle("settings:selectFolder", async () => {
-    try {
+    return logger.timeAsync("SETTINGS_SELECT_FOLDER", async () => {
+      logger.debug("settings:selectFolder", {});
       const win = electron.BrowserWindow.getFocusedWindow();
-      if (!win) return null;
+      if (!win) {
+        logger.warn("settings:selectFolder:no_window", {});
+        return null;
+      }
       const result = await electron.dialog.showOpenDialog(win, {
         properties: ["openDirectory"],
         title: "Selecionar pasta de saída dos PDFs"
       });
-      if (result.canceled || !result.filePaths[0]) return null;
-      return result.filePaths[0];
-    } catch (error) {
-      console.error("Error in settings:selectFolder:", error);
-      throw new Error(error.message || "Erro ao selecionar pasta");
-    }
+      const selectedPath = result.canceled || !result.filePaths[0] ? null : result.filePaths[0];
+      logger.info("settings:selectFolder:result", { path: selectedPath, cancelled: result.canceled });
+      return selectedPath;
+    });
   });
   electron.ipcMain.handle("settings:selectLogo", async () => {
-    try {
+    return logger.timeAsync("SETTINGS_SELECT_LOGO", async () => {
+      logger.debug("settings:selectLogo", {});
       const win = electron.BrowserWindow.getFocusedWindow();
-      if (!win) return null;
+      if (!win) {
+        logger.warn("settings:selectLogo:no_window", {});
+        return null;
+      }
       const result = await electron.dialog.showOpenDialog(win, {
         properties: ["openFile"],
         title: "Selecionar logo da empresa",
         filters: [{ name: "Imagens", extensions: ["png", "jpg", "jpeg", "svg", "webp"] }]
       });
-      if (result.canceled || !result.filePaths[0]) return null;
+      if (result.canceled || !result.filePaths[0]) {
+        logger.info("settings:selectLogo:cancelled", {});
+        return null;
+      }
       const src2 = result.filePaths[0];
       const ext = path.extname(src2);
       const dest = path.join(electron.app.getPath("userData"), `company-logo${ext}`);
+      logger.debug("settings:selectLogo:copying", { src: src2, dest });
       fs.copyFileSync(src2, dest);
+      logger.info("settings:selectLogo:success", { dest });
       return dest;
-    } catch (error) {
-      console.error("Error in settings:selectLogo:", error);
-      throw new Error(error.message || "Erro ao selecionar logo");
-    }
+    });
   });
 }
 function registerPdfHandlers() {
   electron.ipcMain.handle("pdf:open", async (_event, filePath) => {
-    try {
-      await electron.shell.openPath(filePath);
-    } catch (error) {
-      console.error("Error opening PDF:", error);
-      throw new Error("Erro ao abrir PDF");
-    }
+    return logger.timeAsync("PDF_OPEN", async () => {
+      logger.info("pdf:open", { filePath });
+      const error = await electron.shell.openPath(filePath);
+      if (error) {
+        logger.error("pdf:open:error", { filePath, error });
+        throw new Error(`Erro ao abrir PDF: ${error}`);
+      }
+      logger.info("pdf:open:success", { filePath });
+    });
   });
   electron.ipcMain.handle("pdf:print", async (_event, filePath) => {
-    try {
+    return logger.timeAsync("PDF_PRINT", async () => {
+      logger.info("pdf:print", { filePath });
       await electron.shell.openPath(filePath);
-    } catch (error) {
-      console.error("Error printing PDF:", error);
-      throw new Error("Erro ao imprimir PDF");
-    }
+      logger.info("pdf:print:success", { filePath });
+    });
   });
   electron.ipcMain.handle("viacep:fetch", async (_event, cep) => {
-    try {
+    return logger.timeAsync("VIACEP_FETCH", async () => {
       const cleanCep = cep.replace(/\D/g, "");
+      logger.info("viacep:fetch", { cep: cleanCep });
       if (cleanCep.length !== 8) {
+        logger.warn("viacep:fetch:invalid_cep", { cep: cleanCep, length: cleanCep.length });
         throw new Error("CEP deve ter 8 dígitos");
       }
-      const response = await fetch(`https://viacep.com.br/ws/${cleanCep}/json/`);
+      const url2 = `https://viacep.com.br/ws/${cleanCep}/json/`;
+      logger.debug("viacep:fetch:requesting", { url: url2 });
+      const response = await fetch(url2);
       const data2 = await response.json();
       if (data2.erro) {
+        logger.warn("viacep:fetch:not_found", { cep: cleanCep });
         throw new Error("CEP não encontrado");
       }
+      logger.info("viacep:fetch:success", {
+        cep: cleanCep,
+        city: data2.localidade,
+        state: data2.uf
+      });
       return data2;
-    } catch (error) {
-      console.error("Error fetching ViaCEP:", error);
-      throw new Error(error.message || "Erro ao buscar CEP");
-    }
+    });
+  });
+}
+function registerCollaboratorHandlers() {
+  electron.ipcMain.handle("collaborators:list", async () => {
+    return logger.timeAsync("COLLABORATORS_SELECT", async () => {
+      logger.info("collaborators:list", {});
+      const db2 = getDb();
+      const result = db2.select().from(collaborators).orderBy(collaborators.name).all();
+      logger.info("collaborators:list:result", { count: result.length });
+      return result;
+    });
+  });
+  electron.ipcMain.handle("collaborators:create", async (_event, data2) => {
+    return logger.timeAsync("COLLABORATOR_INSERT", async () => {
+      logger.info("collaborators:create", { name: data2.name, age: data2.age });
+      const validated = collaboratorSchema.parse(data2);
+      const db2 = getDb();
+      const result = db2.insert(collaborators).values({
+        ...validated,
+        createdAt: (/* @__PURE__ */ new Date()).toISOString()
+      }).returning().all();
+      logger.info("collaborators:create:success", { id: result[0].id, name: result[0].name });
+      return result[0];
+    });
+  });
+  electron.ipcMain.handle("collaborators:delete", async (_event, id) => {
+    return logger.timeAsync("COLLABORATOR_DELETE", async () => {
+      logger.info("collaborators:delete", { id });
+      const db2 = getDb();
+      const associatedNotes = db2.select({ id: notes.id }).from(notes).where(drizzleOrm.eq(notes.collaboratorId, id)).limit(1).all();
+      if (associatedNotes.length > 0) {
+        logger.warn("collaborators:delete:blocked_by_dependencies", { id });
+        throw new Error("Não é possível excluir colaborador que possui notas associadas. Exclua as notas primeiro.");
+      }
+      const result = db2.delete(collaborators).where(drizzleOrm.eq(collaborators.id, id)).run();
+      if (result.changes === 0) {
+        logger.warn("collaborators:delete:not_found", { id });
+        throw new Error("Colaborador não encontrado ou já foi excluído");
+      }
+      logger.info("collaborators:delete:success", { id });
+    });
   });
 }
 function createWindow() {
@@ -227374,12 +227714,20 @@ electron.app.whenReady().then(() => {
       return new Response("Internal Server Error", { status: 500 });
     }
   });
+  logger.info("app:ready", { version: electron.app.getVersion(), platform: process.platform });
+  logger.info("app:database:init", {});
   initDatabase();
+  logger.info("app:database:ready", {});
+  logger.info("app:ipc:register_start", {});
   registerClientHandlers();
+  registerCollaboratorHandlers();
   registerNoteHandlers();
   registerSettingsHandlers();
   registerPdfHandlers();
+  logger.info("app:ipc:register_complete", {});
+  logger.info("app:window:create", {});
   createWindow();
+  logger.info("app:window:ready", {});
   electron.app.on("activate", () => {
     if (electron.BrowserWindow.getAllWindows().length === 0) createWindow();
   });

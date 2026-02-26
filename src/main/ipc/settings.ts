@@ -5,9 +5,12 @@ import { settingsSchema } from '@shared/validation'
 import fs from 'fs'
 import path from 'path'
 import { app } from 'electron'
+import { logger } from '../logger'
 
 export function registerSettingsHandlers(): void {
     ipcMain.handle('settings:get', async () => {
+        return logger.timeAsync('SETTINGS_SELECT', async () => {
+            logger.debug('settings:get', {})
         try {
             const sqlite = getSqlite()
 
@@ -73,13 +76,48 @@ export function registerSettingsHandlers(): void {
                 paymentMethodOptions: JSON.parse(row.payment_method_options || '[]'),
                 noteNumberSequence: row.note_number_sequence || 1
             } as Settings
+
+            const settings = {
+                id: row.id,
+                companyName: row.company_name || '',
+                companyLogo: row.company_logo || null,
+                companyZip: row.company_zip || '',
+                companyStreet: row.company_street || (row.company_address || ''),
+                companyNumber: row.company_number || '',
+                companyComplement: row.company_complement || '',
+                companyNeighborhood: row.company_neighborhood || '',
+                companyCity: row.company_city || '',
+                companyState: row.company_state || '',
+                companyInstagram: row.company_instagram || '',
+                companyPhones: phones,
+                companyCnpj: row.company_cnpj || '',
+                companyRepresentative: row.company_representative || '',
+                pdfOutputFolder: pdfFolder,
+                accessoriesVestido: JSON.parse(row.accessories_vestido || '[]'),
+                accessoriesTerno: JSON.parse(row.accessories_terno || '[]'),
+                paymentMethodOptions: JSON.parse(row.payment_method_options || '[]'),
+                noteNumberSequence: row.note_number_sequence || 1
+            } as Settings
+
+            logger.debug('settings:get:result', { hasLogo: !!settings.companyLogo, companyName: settings.companyName || 'not set' })
+            return settings
         } catch (error: any) {
-            console.error('Error in settings:get:', error)
+            logger.error('settings:get:error', { error: error.message })
             throw new Error(error.message || 'Erro ao carregar configurações')
         }
+        })
     })
 
     ipcMain.handle('settings:update', async (_event, data: SettingsInput) => {
+        return logger.timeAsync('SETTINGS_UPDATE', async () => {
+            logger.info('settings:update', {
+                companyName: data.companyName,
+                hasLogo: !!data.companyLogo,
+                pdfOutputFolder: data.pdfOutputFolder || 'not set',
+                accessoriesVestidoCount: data.accessoriesVestido?.length || 0,
+                accessoriesTernoCount: data.accessoriesTerno?.length || 0,
+                paymentMethodsCount: data.paymentMethodOptions?.length || 0
+            })
         try {
             // Note: validation schema update is handled in frontend validation or skipped here (assuming data is correct)
             // But we should update the schema in shared/validation.ts ideally. For now we trust the input structure matches.
@@ -129,47 +167,67 @@ export function registerSettingsHandlers(): void {
                     data.noteNumberSequence
                 )
 
-            return { id: 1, ...data } as Settings
+            const updatedSettings = { id: 1, ...data } as Settings
+            logger.info('settings:update:success', {
+                companyName: updatedSettings.companyName,
+                hasLogo: !!updatedSettings.companyLogo
+            })
+            return updatedSettings
         } catch (error: any) {
-            console.error('Error in settings:update:', error)
+            logger.error('settings:update:error', { error: error.message })
             throw new Error(error.message || 'Erro ao salvar configurações')
         }
+        })
     })
 
     ipcMain.handle('settings:selectFolder', async () => {
-        try {
+        return logger.timeAsync('SETTINGS_SELECT_FOLDER', async () => {
+            logger.debug('settings:selectFolder', {})
             const win = BrowserWindow.getFocusedWindow()
-            if (!win) return null
+            if (!win) {
+                logger.warn('settings:selectFolder:no_window', {})
+                return null
+            }
+
             const result = await dialog.showOpenDialog(win, {
                 properties: ['openDirectory'],
                 title: 'Selecionar pasta de saída dos PDFs'
             })
-            if (result.canceled || !result.filePaths[0]) return null
-            return result.filePaths[0]
-        } catch (error: any) {
-            console.error('Error in settings:selectFolder:', error)
-            throw new Error(error.message || 'Erro ao selecionar pasta')
-        }
+
+            const selectedPath = result.canceled || !result.filePaths[0] ? null : result.filePaths[0]
+            logger.info('settings:selectFolder:result', { path: selectedPath, cancelled: result.canceled })
+            return selectedPath
+        })
     })
 
     ipcMain.handle('settings:selectLogo', async () => {
-        try {
+        return logger.timeAsync('SETTINGS_SELECT_LOGO', async () => {
+            logger.debug('settings:selectLogo', {})
             const win = BrowserWindow.getFocusedWindow()
-            if (!win) return null
+            if (!win) {
+                logger.warn('settings:selectLogo:no_window', {})
+                return null
+            }
+
             const result = await dialog.showOpenDialog(win, {
                 properties: ['openFile'],
                 title: 'Selecionar logo da empresa',
                 filters: [{ name: 'Imagens', extensions: ['png', 'jpg', 'jpeg', 'svg', 'webp'] }]
             })
-            if (result.canceled || !result.filePaths[0]) return null
+
+            if (result.canceled || !result.filePaths[0]) {
+                logger.info('settings:selectLogo:cancelled', {})
+                return null
+            }
+
             const src = result.filePaths[0]
             const ext = path.extname(src)
             const dest = path.join(app.getPath('userData'), `company-logo${ext}`)
+
+            logger.debug('settings:selectLogo:copying', { src, dest })
             fs.copyFileSync(src, dest)
+            logger.info('settings:selectLogo:success', { dest })
             return dest
-        } catch (error: any) {
-            console.error('Error in settings:selectLogo:', error)
-            throw new Error(error.message || 'Erro ao selecionar logo')
-        }
+        })
     })
 }

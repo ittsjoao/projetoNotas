@@ -1,5 +1,13 @@
 import { sqliteTable, text, integer, real } from 'drizzle-orm/sqlite-core'
 
+export const collaborators = sqliteTable('collaborators', {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    name: text('name').notNull(),
+    age: integer('age').notNull(),
+    cpf: text('cpf'),
+    createdAt: text('created_at').notNull().default('CURRENT_TIMESTAMP')
+})
+
 export const clients = sqliteTable('clients', {
     id: integer('id').primaryKey({ autoIncrement: true }),
     name: text('name').notNull(),
@@ -30,6 +38,7 @@ export const notes = sqliteTable('notes', {
     totalItems: real('total_items').notNull(),
     totalAccessories: real('total_accessories').notNull(),
     totalGeneral: real('total_general').notNull(),
+    collaboratorId: integer('collaborator_id').references(() => collaborators.id),
     pdfPath: text('pdf_path'),
     contractPdfPath: text('contract_pdf_path'),
     createdAt: text('created_at').notNull().default('CURRENT_TIMESTAMP')

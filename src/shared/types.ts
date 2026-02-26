@@ -2,6 +2,16 @@
 
 export type NoteType = 'vestido' | 'terno'
 
+export interface Collaborator {
+    id: number
+    name: string
+    age: number
+    cpf: string | null
+    createdAt: string
+}
+
+export type CollaboratorInput = Omit<Collaborator, 'id' | 'createdAt'>
+
 export interface Client {
     id: number
     name: string
@@ -45,17 +55,20 @@ export interface Note {
     totalItems: number
     totalAccessories: number
     totalGeneral: number
+    collaboratorId: number | null
     pdfPath: string | null
     contractPdfPath: string | null
     createdAt: string
     // Joined fields
     clientName?: string
     clientCpf?: string
+    collaboratorName?: string
 }
 
 export interface NoteInput {
     type: NoteType
     clientId: number
+    collaboratorId?: number
     items: NoteItem[]
     accessories: NoteAccessory[]
     paymentMethods: string[]
@@ -97,6 +110,7 @@ export interface NoteFilters {
     dateFrom?: string
     dateTo?: string
     clientId?: number
+    collaboratorId?: number
     type?: NoteType
     search?: string
     page?: number
@@ -111,6 +125,11 @@ export interface ElectronAPI {
     clientsCreate: (data: ClientInput) => Promise<Client>
     clientsUpdate: (id: number, data: ClientInput) => Promise<Client>
     clientsDelete: (id: number) => Promise<void>
+
+    // Collaborators
+    collaboratorsList: () => Promise<Collaborator[]>
+    collaboratorsCreate: (data: CollaboratorInput) => Promise<Collaborator>
+    collaboratorsDelete: (id: number) => Promise<void>
 
     // Notes
     notesList: (filters?: NoteFilters) => Promise<{ notes: Note[]; total: number }>

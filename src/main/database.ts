@@ -1,31 +1,39 @@
-import Database from 'better-sqlite3'
-import { drizzle } from 'drizzle-orm/better-sqlite3'
-import { app } from 'electron'
-import path from 'path'
-import fs from 'fs'
-import * as schema from '@shared/schema'
+import Database from "better-sqlite3";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import { app } from "electron";
+import path from "path";
+import fs from "fs";
+import * as schema from "@shared/schema";
 
-let db: ReturnType<typeof drizzle>
-let sqlite: Database.Database
+let db: ReturnType<typeof drizzle>;
+let sqlite: Database.Database;
 
 export function initDatabase(): ReturnType<typeof drizzle> {
-  if (db) return db
+  if (db) return db;
 
-  const dbDir = app.getPath('userData')
-  const dbPath = path.join(dbDir, 'aluguel-notas.db')
+  const dbDir = app.getPath("userData");
+  const dbPath = path.join(dbDir, "aluguel-notas.db");
 
-  sqlite = new Database(dbPath)
-  sqlite.pragma('journal_mode = WAL')
-  sqlite.pragma('synchronous = NORMAL')
-  sqlite.pragma('temp_store = MEMORY')
-  sqlite.pragma('cache_size = -64000')
-  sqlite.pragma('busy_timeout = 3000')
-  sqlite.pragma('foreign_keys = ON')
+  sqlite = new Database(dbPath);
+  sqlite.pragma("journal_mode = DELETE");
+  sqlite.pragma("synchronous = NORMAL");
+  sqlite.pragma("temp_store = MEMORY");
+  sqlite.pragma("cache_size = -64000");
+  sqlite.pragma("busy_timeout = 3000");
+  sqlite.pragma("foreign_keys = ON");
 
-  db = drizzle(sqlite, { schema })
+  db = drizzle(sqlite, { schema });
 
   // Create tables if they don't exist
   sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS collaborators (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      age INTEGER NOT NULL,
+      cpf TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+    );
+
     CREATE TABLE IF NOT EXISTS clients (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL,
@@ -54,6 +62,7 @@ export function initDatabase(): ReturnType<typeof drizzle> {
       total_items REAL NOT NULL,
       total_accessories REAL NOT NULL,
       total_general REAL NOT NULL,
+      collaborator_id INTEGER REFERENCES collaborators(id),
       pdf_path TEXT,
       contract_pdf_path TEXT,
       created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
@@ -90,17 +99,19 @@ export function initDatabase(): ReturnType<typeof drizzle> {
     CREATE INDEX IF NOT EXISTS idx_notes_created_at ON notes(created_at);
     CREATE INDEX IF NOT EXISTS idx_notes_client_id ON notes(client_id);
     CREATE INDEX IF NOT EXISTS idx_notes_type ON notes(type);
-  `)
+    CREATE INDEX IF NOT EXISTS idx_notes_collaborator_id ON notes(collaborator_id);
+    CREATE INDEX IF NOT EXISTS idx_collaborators_name ON collaborators(name);
+  `);
 
-  return db
+  return db;
 }
 
 export function getDb(): ReturnType<typeof drizzle> {
-  if (!db) throw new Error('Database not initialized')
-  return db
+  if (!db) throw new Error("Database not initialized");
+  return db;
 }
 
 export function getSqlite(): Database.Database {
-  if (!sqlite) throw new Error('Database not initialized')
-  return sqlite
+  if (!sqlite) throw new Error("Database not initialized");
+  return sqlite;
 }

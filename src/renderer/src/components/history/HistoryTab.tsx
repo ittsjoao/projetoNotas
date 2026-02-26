@@ -10,7 +10,8 @@ import {
     SelectValue
 } from '@renderer/components/ui/select'
 import { Eye, Printer, Trash2, FileDown, Search, Calendar, FileText, Loader2, X } from 'lucide-react'
-import type { Note, NoteFilters, NoteType } from '@shared/types'
+import { ConfirmDialog } from '@renderer/components/ui/confirm-dialog'
+import type { Note, NoteFilters, NoteType, Collaborator } from '@shared/types'
 import { toast } from 'sonner'
 
 export function HistoryTab(): React.ReactElement {
@@ -18,13 +19,24 @@ export function HistoryTab(): React.ReactElement {
     const [total, setTotal] = useState(0)
     const [page, setPage] = useState(1)
     const [loading, setLoading] = useState(false)
+    const [deletingNote, setDeletingNote] = useState<number | null>(null)
+    const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null)
     const pageSize = 20
 
     // Filters
     const [search, setSearch] = useState('')
     const [typeFilter, setTypeFilter] = useState<string>('all')
+    const [collaboratorFilter, setCollaboratorFilter] = useState<string>('all')
+    const [collaborators, setCollaborators] = useState<Collaborator[]>([])
     const [dateFrom, setDateFrom] = useState('')
     const [dateTo, setDateTo] = useState('')
+
+    const loadCollaborators = useCallback(async () => {
+        try {
+            const data = await window.api.collaboratorsList()
+            setCollaborators(data)
+        } catch { /* ignore */ }
+    }, [])
 
     const loadNotes = useCallback(async () => {
         setLoading(true)
@@ -35,6 +47,7 @@ export function HistoryTab(): React.ReactElement {
             }
             if (search.trim()) filters.search = search.trim()
             if (typeFilter !== 'all') filters.type = typeFilter as NoteType
+            if (collaboratorFilter !== 'all') filters.collaboratorId = parseInt(collaboratorFilter)
             if (dateFrom) filters.dateFrom = dateFrom
             if (dateTo) filters.dateTo = dateTo
 
@@ -45,12 +58,16 @@ export function HistoryTab(): React.ReactElement {
             toast.error(err.message || 'Erro ao carregar histórico')
         }
         setLoading(false)
-    }, [search, typeFilter, dateFrom, dateTo, page])
+    }, [search, typeFilter, collaboratorFilter, dateFrom, dateTo, page])
 
     // Reset page when filters change
     useEffect(() => {
         setPage(1)
-    }, [search, typeFilter, dateFrom, dateTo])
+    }, [search, typeFilter, collaboratorFilter, dateFrom, dateTo])
+
+    useEffect(() => {
+        loadCollaborators()
+    }, [loadCollaborators])
 
     useEffect(() => {
         loadNotes()
@@ -58,19 +75,20 @@ export function HistoryTab(): React.ReactElement {
 
     const totalPages = Math.ceil(total / pageSize)
 
-    const handleDelete = async (id: number) => {
-        // Custom confirm dialog logic could be here, but using native for simplicity combined with toast
-        if (!confirm('Deseja excluir esta nota do histórico? O arquivo PDF NÃO será apagado do disco.')) return
-        const previousNotes = [...notes]
-        setNotes((prev) => prev.filter((note) => note.id !== id))
+    const handleDelete = async () => {
+        if (!confirmDeleteId) return
+
+        setDeletingNote(confirmDeleteId)
 
         try {
-            await window.api.notesDelete(id)
+            await window.api.notesDelete(confirmDeleteId)
             toast.success('Nota excluída do histórico')
-            loadNotes() // Reload to update total and list
+            setConfirmDeleteId(null)
+            await loadNotes()
         } catch (err: any) {
             toast.error(err.message || 'Erro ao excluir')
-            setNotes(previousNotes)
+        } finally {
+            setDeletingNote(null)
         }
     }
 
@@ -101,6 +119,7 @@ export function HistoryTab(): React.ReactElement {
     const clearFilters = () => {
         setSearch('')
         setTypeFilter('all')
+        setCollaboratorFilter('all')
         setDateFrom('')
         setDateTo('')
         setPage(1)
@@ -124,7 +143,7 @@ export function HistoryTab(): React.ReactElement {
     const formatCurrency = (v: number) =>
         v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 
-    const hasFilters = search || typeFilter !== 'all' || dateFrom || dateTo
+    const hasFilters = search || typeFilter !== 'all' || collaboratorFilter !== 'all' || dateFrom || dateTo
 
     return (
         <div className="space-y-4">
@@ -163,6 +182,22 @@ export function HistoryTab(): React.ReactElement {
                                     <SelectItem value="all">Todos</SelectItem>
                                     <SelectItem value="vestido">Vestido</SelectItem>
                                     <SelectItem value="terno">Terno</SelectItem>
+                                </SelectContent>
+                            </Select>
+                        </div>
+
+                        <div className="w-44">
+                            <Select value={collaboratorFilter} onValueChange={setCollaboratorFilter}>
+                                <SelectTrigger>
+                                    <SelectValue placeholder="Colaborador" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="all">Todos</SelectItem>
+                                    {collaborators.map((collab) => (
+                                        <SelectItem key={collab.id} value={String(collab.id)}>
+                                            {collab.name}
+                                        </SelectItem>
+                                    ))}
                                 </SelectContent>
                             </Select>
                         </div>
@@ -292,11 +327,16 @@ export function HistoryTab(): React.ReactElement {
                                         <Button
                                             variant="ghost"
                                             size="icon"
-                                            onClick={() => handleDelete(note.id)}
+                                            onClick={() => setConfirmDeleteId(note.id)}
+                                            disabled={deletingNote === note.id}
                                             title="Excluir do Histórico"
                                             className="h-8 w-8 text-destructive hover:text-destructive"
                                         >
-                                            <Trash2 className="h-4 w-4" />
+                                            {deletingNote === note.id ? (
+                                                <Loader2 className="h-4 w-4 animate-spin" />
+                                            ) : (
+                                                <Trash2 className="h-4 w-4" />
+                                            )}
                                         </Button>
                                     </div>
                                 </CardContent>
@@ -332,6 +372,17 @@ export function HistoryTab(): React.ReactElement {
                     )}
                 </div>
             )}
+
+            {/* Dialog de confirmação de exclusão */}
+            <ConfirmDialog
+                open={confirmDeleteId !== null}
+                onOpenChange={(open) => { if (!open) setConfirmDeleteId(null) }}
+                title="Excluir Nota"
+                description="Deseja excluir esta nota do histórico? O arquivo PDF NÃO será apagado do disco."
+                confirmLabel="Excluir"
+                onConfirm={handleDelete}
+                loading={deletingNote !== null}
+            />
         </div>
     )
 }

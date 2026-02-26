@@ -9,6 +9,11 @@ const api: ElectronAPI = {
     clientsUpdate: (id, data) => ipcRenderer.invoke('clients:update', id, data),
     clientsDelete: (id) => ipcRenderer.invoke('clients:delete', id),
 
+    // Collaborators
+    collaboratorsList: () => ipcRenderer.invoke('collaborators:list'),
+    collaboratorsCreate: (data) => ipcRenderer.invoke('collaborators:create', data),
+    collaboratorsDelete: (id) => ipcRenderer.invoke('collaborators:delete', id),
+
     // Notes
     notesList: (filters) => ipcRenderer.invoke('notes:list', filters),
     notesCreate: (data) => ipcRenderer.invoke('notes:create', data),

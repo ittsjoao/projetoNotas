@@ -1,10 +1,11 @@
 import React from 'react'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@renderer/components/ui/tabs'
 import { ClientsTab } from '@renderer/components/clients/ClientsTab'
+import { CollaboratorsTab } from '@renderer/components/collaborators/CollaboratorsTab'
 import { NotesTab } from '@renderer/components/notes/NotesTab'
 import { HistoryTab } from '@renderer/components/history/HistoryTab'
 import { SettingsTab } from '@renderer/components/settings/SettingsTab'
-import { FileText, Clock, Users, Settings } from 'lucide-react'
+import { FileText, Clock, Users, UserCog, Settings } from 'lucide-react'
 import { Toaster } from 'sonner'
 
 export default function App(): React.ReactElement {
@@ -35,6 +36,10 @@ export default function App(): React.ReactElement {
                             <Users className="h-4 w-4" />
                             Clientes
                         </TabsTrigger>
+                        <TabsTrigger value="collaborators" className="gap-2">
+                            <UserCog className="h-4 w-4" />
+                            Colaboradores
+                        </TabsTrigger>
                         <TabsTrigger value="settings" className="gap-2">
                             <Settings className="h-4 w-4" />
                             Configurações
@@ -51,6 +56,9 @@ export default function App(): React.ReactElement {
                     </TabsContent>
                     <TabsContent value="clients" className="mt-0 h-full">
                         <ClientsTab />
+                    </TabsContent>
+                    <TabsContent value="collaborators" className="mt-0 h-full">
+                        <CollaboratorsTab />
                     </TabsContent>
                     <TabsContent value="settings" className="mt-0 h-full">
                         <SettingsTab />

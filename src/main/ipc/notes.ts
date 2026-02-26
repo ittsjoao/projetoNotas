@@ -4,9 +4,13 @@ import { notes, clients } from '@shared/schema'
 import { eq } from 'drizzle-orm'
 import type { NoteInput, NoteFilters } from '@shared/types'
 import { generatePdf } from '../pdf/generate'
+import { logger } from '../logger'
 
 export function registerNoteHandlers(): void {
     ipcMain.handle('notes:list', async (_event, filters?: NoteFilters) => {
+        return logger.timeAsync('NOTES_SELECT', async () => {
+            logger.info('notes:list', { filters })
+
         try {
             const sqlite = getSqlite()
             const page = filters?.page || 1
@@ -74,16 +78,28 @@ export function registerNoteHandlers(): void {
                 clientCpf: row.client_cpf
             }))
 
+            logger.info('notes:list:result', { notesCount: notes.length, total, page: filters?.page || 1 })
             return { notes, total }
         } catch (error: any) {
-            console.error('Error in notes:list:', error)
+            logger.error('notes:list:error', { error: error.message, filters })
             throw new Error(error.message || 'Erro ao listar notas')
         }
+        })
     })
 
     ipcMain.handle('notes:create', async (_event, data: NoteInput) => {
-        const db = getDb()
-        const sqlite = getSqlite()
+        return logger.timeAsync('NOTE_INSERT', async () => {
+            logger.info('notes:create', {
+                type: data.type,
+                clientId: data.clientId,
+                totalGeneral: data.totalGeneral,
+                generateContract: data.generateContract,
+                itemsCount: data.items?.length || 0,
+                accessoriesCount: data.accessories?.filter(a => a.checked)?.length || 0
+            })
+
+            const db = getDb()
+            const sqlite = getSqlite()
 
         try {
             // Get next note number
@@ -164,7 +180,7 @@ export function registerNoteHandlers(): void {
                     .prepare('UPDATE settings SET note_number_sequence = note_number_sequence + 1 WHERE id = 1')
                     .run()
 
-                return {
+                const result = {
                     ...note,
                     items: data.items,
                     accessories: data.accessories,
@@ -174,40 +190,67 @@ export function registerNoteHandlers(): void {
                     clientName: clientRow.name,
                     clientCpf: clientRow.cpf
                 }
+
+                logger.info('notes:create:success', {
+                    id: note.id,
+                    noteNumber: note.noteNumber,
+                    year: note.year,
+                    type: note.type,
+                    clientName: clientRow.name,
+                    totalGeneral: note.totalGeneral,
+                    pdfGenerated: !!pdfResult.pdfPath,
+                    contractGenerated: !!pdfResult.contractPdfPath
+                })
+
+                return result
             } catch (pdfError) {
+                logger.error('notes:create:pdf_error', { error: pdfError.message, noteId: note.id })
                 // Cleanup note if PDF fails
                 db.delete(notes).where(eq(notes.id, note.id)).run()
+                logger.info('notes:create:cleanup', { noteId: note.id })
                 throw pdfError
             }
         } catch (error: any) {
-            console.error('Error in notes:create:', error)
+            logger.error('notes:create:error', { error: error.message, data: { type: data.type, clientId: data.clientId } })
             throw new Error(error.message || 'Erro ao criar nota')
         }
+        })
     })
 
     ipcMain.handle('notes:delete', async (_event, id: number) => {
-        try {
+        return logger.timeAsync('NOTE_DELETE', async () => {
+            logger.info('notes:delete', { id })
             const db = getDb()
-            db.delete(notes).where(eq(notes.id, id)).run()
-        } catch (error: any) {
-            console.error('Error in notes:delete:', error)
-            throw new Error(error.message || 'Erro ao excluir nota')
-        }
+
+            // Delete note and check if it existed
+            const result = db.delete(notes).where(eq(notes.id, id)).run()
+
+            logger.debug('notes:delete:result', { id, changes: result.changes })
+
+            if (result.changes === 0) {
+                logger.warn('notes:delete:not_found', { id })
+                throw new Error('Nota não encontrada ou já foi excluída')
+            }
+
+            logger.info('notes:delete:success', { id })
+        })
     })
 
     ipcMain.handle('notes:getNextNumber', async () => {
-        try {
+        return logger.timeAsync('NOTES_GET_NEXT_NUMBER', async () => {
+            logger.debug('notes:getNextNumber', {})
             const sqlite = getSqlite()
             const row = sqlite
                 .prepare('SELECT note_number_sequence FROM settings WHERE id = 1')
                 .get() as any
-            return {
+
+            const result = {
                 number: row?.note_number_sequence || 1,
                 year: new Date().getFullYear()
             }
-        } catch (error: any) {
-            console.error('Error in notes:getNextNumber:', error)
-            throw new Error(error.message || 'Erro ao buscar número da nota')
-        }
+
+            logger.debug('notes:getNextNumber:result', result)
+            return result
+        })
     })
 }

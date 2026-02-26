@@ -6,6 +6,8 @@ import { registerClientHandlers } from './ipc/clients'
 import { registerNoteHandlers } from './ipc/notes'
 import { registerSettingsHandlers } from './ipc/settings'
 import { registerPdfHandlers } from './ipc/pdf'
+import { registerCollaboratorHandlers } from './ipc/collaborators'
+import { logger } from './logger'
 
 function createWindow(): void {
     const mainWindow = new BrowserWindow({
@@ -55,17 +57,26 @@ app.whenReady().then(() => {
         }
     })
 
+    logger.info('app:ready', { version: app.getVersion(), platform: process.platform })
+
     // Init database
+    logger.info('app:database:init', {})
     initDatabase()
+    logger.info('app:database:ready', {})
 
     // Register IPC handlers
+    logger.info('app:ipc:register_start', {})
     registerClientHandlers()
+    registerCollaboratorHandlers()
     registerNoteHandlers()
     registerSettingsHandlers()
     registerPdfHandlers()
+    logger.info('app:ipc:register_complete', {})
 
     // Create window
+    logger.info('app:window:create', {})
     createWindow()
+    logger.info('app:window:ready', {})
 
     app.on('activate', () => {
         if (BrowserWindow.getAllWindows().length === 0) createWindow()

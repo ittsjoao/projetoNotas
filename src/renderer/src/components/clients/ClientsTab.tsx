@@ -13,6 +13,7 @@ import {
 } from '@renderer/components/ui/dialog'
 import { Separator } from '@renderer/components/ui/separator'
 import { Search, Plus, Pencil, Trash2, UserPlus, Users, MapPin, Loader2 } from 'lucide-react'
+import { ConfirmDialog } from '@renderer/components/ui/confirm-dialog'
 import type { Client, ClientInput } from '@shared/types'
 import { toast } from 'sonner'
 
@@ -23,6 +24,8 @@ export function ClientsTab(): React.ReactElement {
     const [editingClient, setEditingClient] = useState<Client | null>(null)
     const [loading, setLoading] = useState(false)
     const [fetchingCep, setFetchingCep] = useState(false)
+    const [deletingClient, setDeletingClient] = useState<number | null>(null)
+    const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null)
 
     const [form, setForm] = useState<ClientInput>({
         name: '',
@@ -110,17 +113,20 @@ export function ClientsTab(): React.ReactElement {
         setLoading(false)
     }
 
-    const handleDelete = async (id: number) => {
-        if (!confirm('Deseja realmente excluir este cliente?')) return
-        const previousClients = [...clients]
-        setClients((prev) => prev.filter((client) => client.id !== id))
+    const handleDelete = async () => {
+        if (!confirmDeleteId) return
+
+        setDeletingClient(confirmDeleteId)
 
         try {
-            await window.api.clientsDelete(id)
+            await window.api.clientsDelete(confirmDeleteId)
             toast.success('Cliente excluído')
+            setConfirmDeleteId(null)
+            await loadClients()
         } catch (err: any) {
             toast.error(err.message || 'Erro ao excluir')
-            setClients(previousClients)
+        } finally {
+            setDeletingClient(null)
         }
     }
 
@@ -238,10 +244,15 @@ export function ClientsTab(): React.ReactElement {
                                     <Button
                                         variant="ghost"
                                         size="icon"
-                                        onClick={() => handleDelete(client.id)}
+                                        onClick={() => setConfirmDeleteId(client.id)}
+                                        disabled={deletingClient === client.id}
                                         className="text-destructive hover:text-destructive"
                                     >
-                                        <Trash2 className="h-4 w-4" />
+                                        {deletingClient === client.id ? (
+                                            <Loader2 className="h-4 w-4 animate-spin" />
+                                        ) : (
+                                            <Trash2 className="h-4 w-4" />
+                                        )}
                                     </Button>
                                 </div>
                             </CardContent>
@@ -249,6 +260,17 @@ export function ClientsTab(): React.ReactElement {
                     ))
                 )}
             </div>
+
+            {/* Dialog de confirmação de exclusão */}
+            <ConfirmDialog
+                open={confirmDeleteId !== null}
+                onOpenChange={(open) => { if (!open) setConfirmDeleteId(null) }}
+                title="Excluir Cliente"
+                description="Deseja realmente excluir este cliente?"
+                confirmLabel="Excluir"
+                onConfirm={handleDelete}
+                loading={deletingClient !== null}
+            />
 
             {/* Dialog de criação/edição */}
             <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>

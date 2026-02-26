@@ -13,11 +13,12 @@ import {
     SelectValue
 } from '@renderer/components/ui/select'
 import { Plus, Trash2, FileText, Search } from 'lucide-react'
-import type { Client, Settings, NoteItem, NoteAccessory, NoteType } from '@shared/types'
+import type { Client, Collaborator, Settings, NoteItem, NoteAccessory, NoteType } from '@shared/types'
 import { toast } from 'sonner'
 
 export function NotesTab(): React.ReactElement {
     const [clients, setClients] = useState<Client[]>([])
+    const [collaborators, setCollaborators] = useState<Collaborator[]>([])
     const [settings, setSettings] = useState<Settings | null>(null)
     const [loading, setLoading] = useState(false)
 
@@ -34,6 +35,7 @@ export function NotesTab(): React.ReactElement {
     const [showClientDropdown, setShowClientDropdown] = useState(false)
     const [dateFrom, setDateFrom] = useState('')
     const [dateTo, setDateTo] = useState('')
+    const [selectedCollaboratorId, setSelectedCollaboratorId] = useState<string>('empresa')
 
     useEffect(() => {
         loadData()
@@ -41,12 +43,14 @@ export function NotesTab(): React.ReactElement {
 
     const loadData = async () => {
         try {
-            const [clientsData, settingsData] = await Promise.all([
+            const [clientsData, settingsData, collaboratorsData] = await Promise.all([
                 window.api.clientsList(),
-                window.api.settingsGet()
+                window.api.settingsGet(),
+                window.api.collaboratorsList()
             ])
             setClients(clientsData)
             setSettings(settingsData)
+            setCollaborators(collaboratorsData)
         } catch (err: any) {
             toast.error(err.message || 'Erro ao carregar dados')
         }
@@ -145,9 +149,11 @@ export function NotesTab(): React.ReactElement {
 
         setLoading(true)
         try {
+            const collaboratorId = selectedCollaboratorId !== 'empresa' ? parseInt(selectedCollaboratorId) : undefined
             const note = await window.api.notesCreate({
                 type: noteType,
                 clientId: selectedClientId,
+                collaboratorId,
                 items,
                 accessories,
                 paymentMethods: selectedPayments,
@@ -161,14 +167,19 @@ export function NotesTab(): React.ReactElement {
 
             toast.success(`Nota #${note.noteNumber}/${note.year} criada com sucesso!`)
 
-            // Open PDF
+            // Open PDFs
             if (note.pdfPath) {
-                await window.api.pdfOpen(note.pdfPath)
+                try { await window.api.pdfOpen(note.pdfPath) } catch { /* ignore */ }
+            }
+            if (note.contractPdfPath) {
+                await new Promise((r) => setTimeout(r, 800))
+                try { await window.api.pdfOpen(note.contractPdfPath) } catch { /* ignore */ }
             }
 
             // Reset form
             setSelectedClientId(null)
             setClientSearch('')
+            setSelectedCollaboratorId('empresa')
             setItems([{ description: '', quantity: 1, unitPrice: 0, subtotal: 0 }])
             setSelectedPayments([])
             setDateFrom('')
@@ -191,8 +202,8 @@ export function NotesTab(): React.ReactElement {
                 <p className="text-muted-foreground">Preencha os dados para gerar a nota/contrato</p>
             </div>
 
-            {/* Tipo e Cliente */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {/* Tipo, Cliente e Responsável */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                 <Card>
                     <CardHeader className="pb-3">
                         <CardTitle className="text-base">Tipo de Serviço</CardTitle>
@@ -255,6 +266,27 @@ export function NotesTab(): React.ReactElement {
                                 </div>
                             )}
                         </div>
+                    </CardContent>
+                </Card>
+
+                <Card>
+                    <CardHeader className="pb-3">
+                        <CardTitle className="text-base">Responsável pelo Aluguel</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                        <Select value={selectedCollaboratorId} onValueChange={setSelectedCollaboratorId}>
+                            <SelectTrigger>
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="empresa">Empresa</SelectItem>
+                                {collaborators.map((collab) => (
+                                    <SelectItem key={collab.id} value={String(collab.id)}>
+                                        {collab.name}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
                     </CardContent>
                 </Card>
             </div>
