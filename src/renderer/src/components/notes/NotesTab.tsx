@@ -35,6 +35,8 @@ export function NotesTab(): React.ReactElement {
     const [showClientDropdown, setShowClientDropdown] = useState(false)
     const [dateFrom, setDateFrom] = useState('')
     const [dateTo, setDateTo] = useState('')
+    const [dateEvent, setDateEvent] = useState('')
+    const [dateProva, setDateProva] = useState('')
     const [selectedCollaboratorId, setSelectedCollaboratorId] = useState<string>('empresa')
 
     useEffect(() => {
@@ -162,7 +164,9 @@ export function NotesTab(): React.ReactElement {
                 totalGeneral,
                 generateContract,
                 dateFrom: dateFrom || undefined,
-                dateTo: dateTo || undefined
+                dateTo: dateTo || undefined,
+                dateEvent: dateEvent || undefined,
+                dateProva: dateProva || undefined
             })
 
             toast.success(`Nota #${note.noteNumber}/${note.year} criada com sucesso!`)
@@ -184,6 +188,8 @@ export function NotesTab(): React.ReactElement {
             setSelectedPayments([])
             setDateFrom('')
             setDateTo('')
+            setDateEvent('')
+            setDateProva('')
             if (settings) {
                 const accList =
                     noteType === 'vestido' ? settings.accessoriesVestido : settings.accessoriesTerno
@@ -411,6 +417,53 @@ export function NotesTab(): React.ReactElement {
                 </CardContent>
             </Card>
 
+            {/* Datas */}
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="text-base">Datas</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                  <div className="space-y-1">
+                    <Label className="text-xs text-muted-foreground">Data evento</Label>
+                    <Input
+                      type="date"
+                      value={dateEvent}
+                      onChange={(e) => setDateEvent(e.target.value)}
+                      className="h-9 text-sm"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs text-muted-foreground">Data prova</Label>
+                    <Input
+                      type="date"
+                      value={dateProva}
+                      onChange={(e) => setDateProva(e.target.value)}
+                      className="h-9 text-sm"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs text-muted-foreground">Data retirada</Label>
+                    <Input
+                      type="date"
+                      value={dateFrom}
+                      onChange={(e) => setDateFrom(e.target.value)}
+                      className="h-9 text-sm"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs text-muted-foreground">Data devolução</Label>
+                    <Input
+                      type="date"
+                      value={dateTo}
+                      onChange={(e) => setDateTo(e.target.value)}
+                      className="h-9 text-sm"
+                    />
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+
             {/* Forma de Pagamento */}
             <Card>
                 <CardHeader className="pb-3">
@@ -453,29 +506,6 @@ export function NotesTab(): React.ReactElement {
                                 </Label>
                             </div>
 
-                            {/* Datas para contrato */}
-                            {generateContract && (
-                                <div className="flex flex-col sm:flex-row gap-4 pl-0 sm:pl-7">
-                                    <div className="space-y-1">
-                                        <Label className="text-xs text-muted-foreground">Data retirada</Label>
-                                        <Input
-                                            type="date"
-                                            value={dateFrom}
-                                            onChange={(e) => setDateFrom(e.target.value)}
-                                            className="w-full sm:w-40 h-9 text-sm"
-                                        />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <Label className="text-xs text-muted-foreground">Data devolução</Label>
-                                        <Input
-                                            type="date"
-                                            value={dateTo}
-                                            onChange={(e) => setDateTo(e.target.value)}
-                                            className="w-full sm:w-40 h-9 text-sm"
-                                        />
-                                    </div>
-                                </div>
-                            )}
                         </div>
 
                         <div className="text-right space-y-1 w-full md:w-auto">
