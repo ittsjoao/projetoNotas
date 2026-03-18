@@ -58,6 +58,8 @@ export interface Note {
     collaboratorId: number | null
     pdfPath: string | null
     contractPdfPath: string | null
+    dateEvent?: string | null
+    dateProva?: string | null
     createdAt: string
     // Joined fields
     clientName?: string
@@ -78,6 +80,8 @@ export interface NoteInput {
     generateContract: boolean
     dateFrom?: string
     dateTo?: string
+    dateEvent?: string
+    dateProva?: string
 }
 
 export interface Settings {
@@ -136,6 +140,7 @@ export interface ElectronAPI {
     notesCreate: (data: NoteInput) => Promise<Note>
     notesDelete: (id: number) => Promise<void>
     notesGetNextNumber: () => Promise<{ number: number; year: number }>
+    notesRegeneratePdf: (noteId: number) => Promise<{ pdfPath: string; contractPdfPath?: string }>
 
     // Settings
     settingsGet: () => Promise<Settings>
