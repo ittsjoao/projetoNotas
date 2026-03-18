@@ -793,7 +793,7 @@ function ContractDocumentPdf({
         Text,
         { style: contractStyles.paragraph },
         React.createElement(Text, { style: contractStyles.bold }, "Cl\u00e1usula terceira: "),
-        `${note.type === "vestido" ? "O vestido" : "O terno"} e/ou acess\u00f3rios dever\u00e1(r\u00e3o) ser devolvido(s) nas mesmas condi\u00e7\u00f5es em que foi entregue. Em caso de n\u00e3o devolu\u00e7\u00e3o na data determinada, ser\u00e1 cobrada uma taxa de 20% do valor do aluguel por dia de atraso. Danos repar\u00e1veis ou irrepara\u00e1veis implicar\u00e3o em cobran\u00e7a do custo do reparo ou do valor integral da pe\u00e7a, respectivamente.`,
+        `${note.type === "vestido" ? "O vestido" : "O terno"} e/ou acess\u00f3rios dever\u00e1(r\u00e3o) ser devolvido(s) em data acordada com ${note.type === "vestido" ? "a locat\u00e1ria" : "o locat\u00e1rio"} nas mesmas condi\u00e7\u00f5es de conserva\u00e7\u00e3o em que foi entregue. Em caso de n\u00e3o devolu\u00e7\u00e3o na data determinada, ser\u00e1 cobrada uma taxa de 20% do valor do aluguel por dia de atraso. Danos repar\u00e1veis ou irrepara\u00e1veis implicar\u00e3o em cobran\u00e7a do custo do reparo ou do valor integral da pe\u00e7a, respectivamente.`,
       ),
 
       // Clause 4
@@ -801,7 +801,7 @@ function ContractDocumentPdf({
         Text,
         { style: contractStyles.paragraph },
         React.createElement(Text, { style: contractStyles.bold }, "Cl\u00e1usula quarta: "),
-        `A n\u00e3o devolu\u00e7\u00e3o no prazo de 10 (dez) dias a contar da data prevista ser\u00e1 considerada EXTRAVIO. O valor da reserva n\u00e3o ser\u00e1 devolvido sob qualquer hip\u00f3tese, mesmo em caso de cancelamento. Em caso de cancelamento, ${note.type === "vestido" ? "a locat\u00e1ria" : "o locat\u00e1rio"} ter\u00e1 direito a cr\u00e9dito referente ao valor pago para uso em outra oportunidade.`,
+        `A n\u00e3o devolu\u00e7\u00e3o no prazo de 10 (dez) dias a contar da data prevista, ${note.type === "vestido" ? "do vestido" : "do terno"} e/ou acess\u00f3rios descritos nesse contrato, ser\u00e1 considerada EXTRAVIO. O valor referente \u00e0 reserva n\u00e3o ser\u00e1 devolvido sob qualquer hip\u00f3tese, mesmo em caso de cancelamento do contrato. Em caso de cancelamento, ${note.type === "vestido" ? "a locat\u00e1ria" : "o locat\u00e1rio"} tem direito a ficar com um cr\u00e9dito referente ao valor pago, para ser usado em uma outra oportunidade.`,
       ),
 
       // Date
