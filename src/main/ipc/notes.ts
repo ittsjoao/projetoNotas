@@ -75,7 +75,9 @@ export function registerNoteHandlers(): void {
                 contractPdfPath: row.contract_pdf_path,
                 createdAt: row.created_at,
                 clientName: row.client_name,
-                clientCpf: row.client_cpf
+                clientCpf: row.client_cpf,
+                dateEvent: row.date_event || null,
+                dateProva: row.date_prova || null
             }))
 
             logger.info('notes:list:result', { notesCount: notes.length, total, page: filters?.page || 1 })
@@ -291,6 +293,8 @@ export function registerNoteHandlers(): void {
                     pdfOutputFolder: settingsRow.pdf_output_folder || ''
                 },
                 generateContract: !!noteRow.contract_pdf_path,
+                dateEvent: noteRow.date_event || undefined,
+                dateProva: noteRow.date_prova || undefined,
                 collaboratorName
             })
 
