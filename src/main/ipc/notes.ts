@@ -1,6 +1,6 @@
 import { ipcMain } from 'electron'
 import { getDb, getSqlite } from '../database'
-import { notes, clients } from '@shared/schema'
+import { notes, clients, collaborators } from '@shared/schema'
 import { eq } from 'drizzle-orm'
 import type { NoteInput, NoteFilters } from '@shared/types'
 import { generatePdf } from '../pdf/generate'
@@ -113,11 +113,18 @@ export function registerNoteHandlers(): void {
             const clientRow = db.select().from(clients).where(eq(clients.id, data.clientId)).all()[0]
             if (!clientRow) throw new Error('Cliente não encontrado')
 
+            // Get collaborator name if provided
+            let collaboratorName: string | undefined
+            if (data.collaboratorId) {
+                const collaboratorRow = db.select().from(collaborators).where(eq(collaborators.id, data.collaboratorId)).all()[0]
+                collaboratorName = collaboratorRow?.name
+            }
+
             // Get settings for PDF
             const settingsFullRow = sqlite.prepare('SELECT * FROM settings WHERE id = 1').get() as any
 
             // Create note record first
-            const now = new Date().toISOString().replace('T', ' ').substring(0, 19)
+            const now = new Date().toLocaleString('sv-SE').replace('T', ' ').substring(0, 19)
             const result = db
                 .insert(notes)
                 .values({
@@ -131,7 +138,10 @@ export function registerNoteHandlers(): void {
                     totalItems: data.totalItems,
                     totalAccessories: data.totalAccessories,
                     totalGeneral: data.totalGeneral,
-                    createdAt: now
+                    collaboratorId: data.collaboratorId || null,
+                    createdAt: now,
+                    dateEvent: data.dateEvent || null,
+                    dateProva: data.dateProva || null
                 })
                 .returning()
                 .all()
@@ -140,6 +150,14 @@ export function registerNoteHandlers(): void {
 
             // Generate PDF
             try {
+                // Parse company_phones from raw DB row (stored as JSON string)
+                let companyPhones: string[] = []
+                try {
+                    const p = settingsFullRow.company_phones
+                    if (p?.startsWith('[')) companyPhones = JSON.parse(p)
+                    else if (p) companyPhones = [p]
+                } catch { /* ignore */ }
+
                 const pdfResult = await generatePdf({
                     note: {
                         ...note,
@@ -156,14 +174,17 @@ export function registerNoteHandlers(): void {
                         companyLogo: settingsFullRow.company_logo || null,
                         companyAddress: settingsFullRow.company_address || '',
                         companyInstagram: settingsFullRow.company_instagram || '',
-                        companyPhones: settingsFullRow.company_phones || '',
+                        companyPhones,
                         companyCnpj: settingsFullRow.company_cnpj || '',
                         companyRepresentative: settingsFullRow.company_representative || '',
                         pdfOutputFolder: settingsFullRow.pdf_output_folder || ''
                     },
                     generateContract: data.generateContract,
                     dateFrom: data.dateFrom,
-                    dateTo: data.dateTo
+                    dateTo: data.dateTo,
+                    dateEvent: data.dateEvent,
+                    dateProva: data.dateProva,
+                    collaboratorName
                 })
 
                 // Update note with PDF paths
@@ -214,6 +235,75 @@ export function registerNoteHandlers(): void {
             logger.error('notes:create:error', { error: error.message, data: { type: data.type, clientId: data.clientId } })
             throw new Error(error.message || 'Erro ao criar nota')
         }
+        })
+    })
+
+    ipcMain.handle('notes:regeneratePdf', async (_event, noteId: number) => {
+        return logger.timeAsync('NOTE_REGENERATE_PDF', async () => {
+            logger.info('notes:regeneratePdf', { noteId })
+            const db = getDb()
+            const sqlite = getSqlite()
+
+            const noteRow = sqlite.prepare('SELECT * FROM notes WHERE id = ?').get(noteId) as any
+            if (!noteRow) throw new Error('Nota não encontrada')
+
+            const clientRow = db.select().from(clients).where(eq(clients.id, noteRow.client_id)).all()[0]
+            if (!clientRow) throw new Error('Cliente não encontrado')
+
+            let collaboratorName: string | undefined
+            if (noteRow.collaborator_id) {
+                const collabRow = db.select().from(collaborators).where(eq(collaborators.id, noteRow.collaborator_id)).all()[0]
+                collaboratorName = collabRow?.name
+            }
+
+            const settingsRow = sqlite.prepare('SELECT * FROM settings WHERE id = 1').get() as any
+
+            let companyPhones: string[] = []
+            try {
+                const p = settingsRow.company_phones
+                if (p?.startsWith('[')) companyPhones = JSON.parse(p)
+                else if (p) companyPhones = [p]
+            } catch { /* ignore */ }
+
+            const pdfResult = await generatePdf({
+                note: {
+                    id: noteRow.id,
+                    noteNumber: noteRow.note_number,
+                    year: noteRow.year,
+                    type: noteRow.type,
+                    items: JSON.parse(noteRow.items || '[]'),
+                    accessories: JSON.parse(noteRow.accessories || '[]'),
+                    paymentMethods: JSON.parse(noteRow.payment_methods || '[]'),
+                    totalItems: noteRow.total_items,
+                    totalAccessories: noteRow.total_accessories,
+                    totalGeneral: noteRow.total_general,
+                    createdAt: noteRow.created_at
+                },
+                client: clientRow,
+                settings: {
+                    companyName: settingsRow.company_name || 'Empresa',
+                    companyLogo: settingsRow.company_logo || null,
+                    companyAddress: settingsRow.company_address || '',
+                    companyInstagram: settingsRow.company_instagram || '',
+                    companyPhones,
+                    companyCnpj: settingsRow.company_cnpj || '',
+                    companyRepresentative: settingsRow.company_representative || '',
+                    pdfOutputFolder: settingsRow.pdf_output_folder || ''
+                },
+                generateContract: !!noteRow.contract_pdf_path,
+                collaboratorName
+            })
+
+            db.update(notes)
+                .set({
+                    pdfPath: pdfResult.pdfPath,
+                    contractPdfPath: pdfResult.contractPdfPath || null
+                })
+                .where(eq(notes.id, noteId))
+                .run()
+
+            logger.info('notes:regeneratePdf:success', { noteId, pdfPath: pdfResult.pdfPath })
+            return pdfResult
         })
     })
 
