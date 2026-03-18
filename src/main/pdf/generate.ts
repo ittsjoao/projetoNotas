@@ -240,28 +240,28 @@ const noteStyles = StyleSheet.create({
 // ===================== CONTRATO =====================
 const contractStyles = StyleSheet.create({
   page: {
-    paddingTop: 40,
-    paddingBottom: 110,
-    paddingLeft: 60,
-    paddingRight: 60,
+    paddingTop: 35,
+    paddingBottom: 80,
+    paddingLeft: 55,
+    paddingRight: 55,
     fontSize: 12,
-    fontFamily: "Helvetica",
-    lineHeight: 1.6,
+    fontFamily: "Times-Roman",
+    lineHeight: 1.4,
   },
   title: {
-    fontSize: 14,
-    fontFamily: "Helvetica-Bold",
+    fontSize: 13,
+    fontFamily: "Times-Bold",
     textAlign: "center",
-    marginBottom: 10,
+    marginBottom: 6,
   },
   subtitle: {
-    fontSize: 16,
-    fontFamily: "Helvetica-Bold",
+    fontSize: 15,
+    fontFamily: "Times-Bold",
     textAlign: "center",
-    marginBottom: 30,
+    marginBottom: 16,
   },
-  paragraph: { marginBottom: 10, textAlign: "justify" },
-  bold: { fontFamily: "Helvetica-Bold" },
+  paragraph: { marginBottom: 7, textAlign: "justify" },
+  bold: { fontFamily: "Times-Bold" },
   signatureArea: { marginTop: 50 },
   signatureBlock: { alignItems: "center", width: 250 },
   signatureLine: {
@@ -307,9 +307,8 @@ const contractStyles = StyleSheet.create({
   watermarkText: {
     fontSize: 60,
     color: "#eaeaeb",
-
     transform: "rotate(-45deg)",
-    fontFamily: "Helvetica-Bold",
+    fontFamily: "Times-Bold",
   },
 });
 
@@ -777,58 +776,32 @@ function ContractDocumentPdf({
       React.createElement(
         Text,
         { style: contractStyles.paragraph },
-        `Cl\u00e1usula primeira: Constitui objeto deste contrato o aluguel ${note.type === "vestido" ? "do vestido" : "do terno"} ${itemDescriptions || "________________________________"}${checkedAccessories ? `, e/ou acess\u00f3rios ${checkedAccessories}` : ""}, no valor de ${totalValue}, do dia ${dateFromStr} ao dia ${dateToStr}.`,
+        React.createElement(Text, { style: contractStyles.bold }, "Cl\u00e1usula primeira: "),
+        `Constitui objeto deste contrato o aluguel ${note.type === "vestido" ? "do vestido" : "do terno"} ${itemDescriptions || "________________________________"}${checkedAccessories ? `, e/ou acess\u00f3rios ${checkedAccessories}` : ""}, no valor de ${totalValue}, do dia ${dateFromStr} ao dia ${dateToStr}.`,
       ),
 
       // Clause 2
       React.createElement(
         Text,
         { style: contractStyles.paragraph },
-        `Cl\u00e1usula segunda: A ${settings.companyName} se compromete a entregar ${note.type === "vestido" ? "o vestido lavado e passado" : "o terno limpo e passado"} e em perfeito estado de conserva\u00e7\u00e3o e uso, na data constante da cl\u00e1usula primeira.`,
-      ),
-      React.createElement(
-        Text,
-        { style: contractStyles.paragraph },
-        `Par\u00e1grafo primeiro: No momento da entrega, ${note.type === "vestido" ? "a locat\u00e1ria" : "o locat\u00e1rio"} declara ter vistoriado e recebido a(s) pe\u00e7a(s) em perfeitas condi\u00e7\u00f5es.`,
+        React.createElement(Text, { style: contractStyles.bold }, "Cl\u00e1usula segunda: "),
+        `A ${settings.companyName} se compromete a entregar ${note.type === "vestido" ? "o vestido lavado e passado" : "o terno limpo e passado"} e em perfeito estado de conserva\u00e7\u00e3o e uso, na data constante da cl\u00e1usula primeira. No momento da entrega, ${note.type === "vestido" ? "a locat\u00e1ria" : "o locat\u00e1rio"} declara ter vistoriado e recebido a(s) pe\u00e7a(s) em perfeitas condi\u00e7\u00f5es.`,
       ),
 
       // Clause 3
       React.createElement(
         Text,
         { style: contractStyles.paragraph },
-        `Cl\u00e1usula terceira: ${note.type === "vestido" ? "O vestido" : "O terno"} e/ou acess\u00f3rios dever\u00e1(r\u00e3o) ser devolvido(s) em data acordada com ${note.type === "vestido" ? "a locat\u00e1ria" : "o locat\u00e1rio"} nas mesmas condi\u00e7\u00f5es de conserva\u00e7\u00e3o em que foi entregue.`,
-      ),
-      React.createElement(
-        Text,
-        { style: contractStyles.paragraph },
-        `Par\u00e1grafo primeiro: Em caso da n\u00e3o devolu\u00e7\u00e3o ${note.type === "vestido" ? "do vestido" : "do terno"} e/ou acess\u00f3rios na data determinada, ser\u00e1 cobrada uma taxa (20% do valor do aluguel) por dia de atraso.`,
-      ),
-      React.createElement(
-        Text,
-        { style: contractStyles.paragraph },
-        `Par\u00e1grafo segundo: Se houver dano repar\u00e1vel na devolu\u00e7\u00e3o ${note.type === "vestido" ? "do vestido" : "do terno"} e/ou acess\u00f3rios, ${note.type === "vestido" ? "a locat\u00e1ria" : "o locat\u00e1rio"} dever\u00e1 pagar o valor do reparo a ser realizado.`,
-      ),
-      React.createElement(
-        Text,
-        { style: contractStyles.paragraph },
-        `Par\u00e1grafo terceiro: Em caso de dano irrepar\u00e1vel ou perda na devolu\u00e7\u00e3o ${note.type === "vestido" ? "do vestido" : "do terno"} e/ou acess\u00f3rios, ${note.type === "vestido" ? "a locat\u00e1ria" : "o locat\u00e1rio"} dever\u00e1 pagar o valor referente aos mesmos.`,
+        React.createElement(Text, { style: contractStyles.bold }, "Cl\u00e1usula terceira: "),
+        `${note.type === "vestido" ? "O vestido" : "O terno"} e/ou acess\u00f3rios dever\u00e1(r\u00e3o) ser devolvido(s) nas mesmas condi\u00e7\u00f5es em que foi entregue. Em caso de n\u00e3o devolu\u00e7\u00e3o na data determinada, ser\u00e1 cobrada uma taxa de 20% do valor do aluguel por dia de atraso. Danos repar\u00e1veis ou irrepara\u00e1veis implicar\u00e3o em cobran\u00e7a do custo do reparo ou do valor integral da pe\u00e7a, respectivamente.`,
       ),
 
       // Clause 4
       React.createElement(
         Text,
         { style: contractStyles.paragraph },
-        `Cl\u00e1usula Quarta: A n\u00e3o devolu\u00e7\u00e3o no prazo de 10 (dez) dias a contar da data prevista, ${note.type === "vestido" ? "do vestido" : "do terno"} e/ou acess\u00f3rios descritos nesse contrato, ser\u00e1 considerada EXTRAVIO.`,
-      ),
-      React.createElement(
-        Text,
-        { style: contractStyles.paragraph },
-        `Par\u00e1grafo segundo: O valor referente \u00e0 reserva n\u00e3o ser\u00e1 devolvido sob qualquer hip\u00f3tese, mesmo em caso de cancelamento do contrato.`,
-      ),
-      React.createElement(
-        Text,
-        { style: contractStyles.paragraph },
-        `Par\u00e1grafo terceiro: Em caso de cancelamento de reserva ${note.type === "vestido" ? "a locat\u00e1ria" : "o locat\u00e1rio"} tem direito a ficar com um cr\u00e9dito referente ao valor pago, para ser usado em uma outra oportunidade.`,
+        React.createElement(Text, { style: contractStyles.bold }, "Cl\u00e1usula quarta: "),
+        `A n\u00e3o devolu\u00e7\u00e3o no prazo de 10 (dez) dias a contar da data prevista ser\u00e1 considerada EXTRAVIO. O valor da reserva n\u00e3o ser\u00e1 devolvido sob qualquer hip\u00f3tese, mesmo em caso de cancelamento. Em caso de cancelamento, ${note.type === "vestido" ? "a locat\u00e1ria" : "o locat\u00e1rio"} ter\u00e1 direito a cr\u00e9dito referente ao valor pago para uso em outra oportunidade.`,
       ),
 
       // Date
