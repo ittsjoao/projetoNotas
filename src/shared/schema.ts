@@ -41,6 +41,8 @@ export const notes = sqliteTable('notes', {
     collaboratorId: integer('collaborator_id').references(() => collaborators.id),
     pdfPath: text('pdf_path'),
     contractPdfPath: text('contract_pdf_path'),
+    dateEvent: text('date_event'),
+    dateProva: text('date_prova'),
     createdAt: text('created_at').notNull().default('CURRENT_TIMESTAMP')
 })
 

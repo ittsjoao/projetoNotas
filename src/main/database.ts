@@ -93,7 +93,25 @@ export function initDatabase(): ReturnType<typeof drizzle> {
     );
 
     INSERT OR IGNORE INTO settings (id) VALUES (1);
+  `);
 
+  // Auto-migrate: add columns that may be missing from older database versions
+  const noteMigrations = [
+    "ALTER TABLE notes ADD COLUMN collaborator_id INTEGER REFERENCES collaborators(id)",
+    "ALTER TABLE notes ADD COLUMN contract_pdf_path TEXT",
+    "ALTER TABLE notes ADD COLUMN date_event TEXT",
+    "ALTER TABLE notes ADD COLUMN date_prova TEXT",
+  ];
+  for (const query of noteMigrations) {
+    try {
+      sqlite.exec(query);
+    } catch {
+      /* column already exists */
+    }
+  }
+
+  // Create indexes (after migrations so all columns exist)
+  sqlite.exec(`
     CREATE INDEX IF NOT EXISTS idx_clients_name ON clients(name);
     CREATE INDEX IF NOT EXISTS idx_clients_cpf ON clients(cpf);
     CREATE INDEX IF NOT EXISTS idx_notes_created_at ON notes(created_at);
