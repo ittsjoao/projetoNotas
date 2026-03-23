@@ -832,9 +832,7 @@ function ContractDocumentPdf({
           React.createElement(
             Text,
             { style: { textAlign: "center", fontSize: 11 } },
-            collaboratorName ||
-              settings.companyRepresentative ||
-              settings.companyName,
+            collaboratorName || settings.companyName,
           ),
         ),
       ),
