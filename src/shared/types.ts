@@ -121,6 +121,13 @@ export interface NoteFilters {
     limit?: number
 }
 
+export interface BackupStatus {
+    connected: boolean
+    email: string | null
+    lastBackup: string | null
+    scheduleDays: number
+}
+
 // IPC API types
 export interface ElectronAPI {
     // Clients
@@ -151,6 +158,14 @@ export interface ElectronAPI {
     // PDF
     pdfOpen: (filePath: string) => Promise<void>
     pdfPrint: (filePath: string) => Promise<void>
+
+    // Backup
+    backupStatus: () => Promise<BackupStatus>
+    backupConnect: () => Promise<string>
+    backupDisconnect: () => Promise<void>
+    backupUpload: () => Promise<void>
+    backupRestore: () => Promise<void>
+    backupSetSchedule: (days: number) => Promise<void>
 
     // ViaCEP
     viaCepFetch: (cep: string) => Promise<any>
