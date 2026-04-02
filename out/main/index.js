@@ -72,6 +72,8 @@ const notes = sqliteCore.sqliteTable("notes", {
   collaboratorId: sqliteCore.integer("collaborator_id").references(() => collaborators.id),
   pdfPath: sqliteCore.text("pdf_path"),
   contractPdfPath: sqliteCore.text("contract_pdf_path"),
+  dateEvent: sqliteCore.text("date_event"),
+  dateProva: sqliteCore.text("date_prova"),
   createdAt: sqliteCore.text("created_at").notNull().default("CURRENT_TIMESTAMP")
 });
 const settings = sqliteCore.sqliteTable("settings", {
@@ -179,7 +181,20 @@ function initDatabase() {
     );
 
     INSERT OR IGNORE INTO settings (id) VALUES (1);
-
+  `);
+  const noteMigrations = [
+    "ALTER TABLE notes ADD COLUMN collaborator_id INTEGER REFERENCES collaborators(id)",
+    "ALTER TABLE notes ADD COLUMN contract_pdf_path TEXT",
+    "ALTER TABLE notes ADD COLUMN date_event TEXT",
+    "ALTER TABLE notes ADD COLUMN date_prova TEXT"
+  ];
+  for (const query of noteMigrations) {
+    try {
+      sqlite.exec(query);
+    } catch {
+    }
+  }
+  sqlite.exec(`
     CREATE INDEX IF NOT EXISTS idx_clients_name ON clients(name);
     CREATE INDEX IF NOT EXISTS idx_clients_cpf ON clients(cpf);
     CREATE INDEX IF NOT EXISTS idx_notes_created_at ON notes(created_at);
@@ -226676,7 +226691,12 @@ const noteStyles = StyleSheet.create({
     color: "#fff"
   },
   totals: { marginTop: 10, alignItems: "flex-end" },
-  totalRow: { flexDirection: "row", justifyContent: "flex-end", marginBottom: 3, width: 250 },
+  totalRow: {
+    flexDirection: "row",
+    justifyContent: "flex-end",
+    marginBottom: 3,
+    width: 250
+  },
   totalLabel: { flex: 1, textAlign: "right", paddingRight: 10 },
   totalValue: { width: 100, textAlign: "right", fontFamily: "Helvetica-Bold" },
   totalGeneral: {
@@ -226689,11 +226709,30 @@ const noteStyles = StyleSheet.create({
     marginTop: 3,
     width: 250
   },
-  totalGeneralLabel: { flex: 1, textAlign: "right", paddingRight: 10, fontSize: 12 },
-  totalGeneralValue: { width: 100, textAlign: "right", fontFamily: "Helvetica-Bold", fontSize: 12 },
+  totalGeneralLabel: {
+    flex: 1,
+    textAlign: "right",
+    paddingRight: 10,
+    fontSize: 12
+  },
+  totalGeneralValue: {
+    width: 100,
+    textAlign: "right",
+    fontFamily: "Helvetica-Bold",
+    fontSize: 12
+  },
   paymentSection: { flexDirection: "row", flexWrap: "wrap", marginTop: 4 },
-  paymentItem: { flexDirection: "row", alignItems: "center", marginRight: 15, marginBottom: 3 },
-  signatures: { flexDirection: "row", justifyContent: "space-around", marginTop: 50 },
+  paymentItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginRight: 15,
+    marginBottom: 3
+  },
+  signatures: {
+    flexDirection: "row",
+    justifyContent: "space-around",
+    marginTop: 50
+  },
   signatureBlock: { alignItems: "center", width: 200 },
   signatureLine: {
     borderTopWidth: 1,
@@ -226722,24 +226761,53 @@ const noteStyles = StyleSheet.create({
     fontSize: 9,
     color: "#666"
   },
+  datesSection: {
+    marginTop: 10,
+    marginBottom: 4
+  },
+  datesRow: {
+    flexDirection: "row",
+    gap: 16,
+    marginTop: 4
+  },
+  dateCol: {
+    flex: 1
+  },
+  dateLabelText: {
+    fontSize: 8,
+    color: "#666",
+    marginBottom: 2
+  },
+  dateValueText: {
+    fontSize: 10,
+    fontFamily: "Helvetica-Bold"
+  },
   signatureLabel: { fontSize: 8 }
 });
 const contractStyles = StyleSheet.create({
-  page: { padding: 60, marginTop: 20, marginBottom: 20, fontSize: 12, fontFamily: "Helvetica", lineHeight: 1.6 },
+  page: {
+    paddingTop: 35,
+    paddingBottom: 80,
+    paddingLeft: 55,
+    paddingRight: 55,
+    fontSize: 13,
+    fontFamily: "Times-Roman",
+    lineHeight: 1.55
+  },
   title: {
     fontSize: 14,
-    fontFamily: "Helvetica-Bold",
+    fontFamily: "Times-Bold",
     textAlign: "center",
-    marginBottom: 10
+    marginBottom: 6
   },
   subtitle: {
     fontSize: 16,
-    fontFamily: "Helvetica-Bold",
+    fontFamily: "Times-Bold",
     textAlign: "center",
-    marginBottom: 30
+    marginBottom: 22
   },
-  paragraph: { marginBottom: 10, textAlign: "justify" },
-  bold: { fontFamily: "Helvetica-Bold" },
+  paragraph: { marginBottom: 12, textAlign: "justify" },
+  bold: { fontFamily: "Times-Bold" },
   signatureArea: { marginTop: 50 },
   signatureBlock: { alignItems: "center", width: 250 },
   signatureLine: {
@@ -226748,10 +226816,15 @@ const contractStyles = StyleSheet.create({
     borderTopStyle: "solid",
     width: "100%",
     marginBottom: 4,
-    marginTop: 40
+    marginTop: 55
   },
-  signatureRow: { flexDirection: "row", justifyContent: "space-around", marginTop: 20, gap: 40 },
-  dateSection: { marginTop: 30, textAlign: "center" },
+  signatureRow: {
+    flexDirection: "row",
+    justifyContent: "space-around",
+    marginTop: 20,
+    gap: 40
+  },
+  dateSection: { marginTop: 45, textAlign: "center" },
   footer: {
     position: "absolute",
     bottom: 30,
@@ -226760,7 +226833,13 @@ const contractStyles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center"
   },
-  footerLogo: { width: 50, height: 50, objectFit: "contain", opacity: 0.8, marginBottom: 20 },
+  footerLogo: {
+    width: 50,
+    height: 50,
+    objectFit: "contain",
+    opacity: 0.8,
+    marginBottom: 20
+  },
   watermarkContainer: {
     position: "absolute",
     top: 0,
@@ -226775,7 +226854,7 @@ const contractStyles = StyleSheet.create({
     fontSize: 60,
     color: "#eaeaeb",
     transform: "rotate(-45deg)",
-    fontFamily: "Helvetica-Bold"
+    fontFamily: "Times-Bold"
   }
 });
 function formatCurrency(v2) {
@@ -226798,7 +226877,16 @@ function formatDate(d2) {
   const date = new Date(d2);
   return date.toLocaleDateString("pt-BR");
 }
-function NoteDocument({ note, client, settings: settings2, collaboratorName }) {
+function NoteDocument({
+  note,
+  client,
+  settings: settings2,
+  collaboratorName,
+  dateEvent,
+  dateProva,
+  dateFrom,
+  dateTo
+}) {
   const typeLabel = note.type === "vestido" ? "Vestidos" : "Ternos";
   return React.createElement(
     Document,
@@ -226810,7 +226898,10 @@ function NoteDocument({ note, client, settings: settings2, collaboratorName }) {
       React.createElement(
         View,
         { style: noteStyles.header },
-        settings2.companyLogo ? React.createElement(Image, { style: noteStyles.logo, src: settings2.companyLogo }) : null,
+        settings2.companyLogo ? React.createElement(Image, {
+          style: noteStyles.logo,
+          src: settings2.companyLogo
+        }) : null,
         React.createElement(
           View,
           { style: noteStyles.companyInfo },
@@ -226823,13 +226914,29 @@ function NoteDocument({ note, client, settings: settings2, collaboratorName }) {
       React.createElement(
         View,
         { style: noteStyles.noteInfo },
-        React.createElement(Text, null, `Nota nº ${note.noteNumber}/${note.year}`),
-        React.createElement(Text, null, `Data: ${new Date(note.createdAt).toLocaleDateString("pt-BR")}`)
+        React.createElement(
+          Text,
+          null,
+          `Nota nº ${note.noteNumber}/${note.year}`
+        ),
+        React.createElement(
+          Text,
+          null,
+          `Data: ${new Date(note.createdAt).toLocaleDateString("pt-BR")}`
+        )
       ),
       // Title
-      React.createElement(Text, { style: noteStyles.title }, `NOTA DE SERVIÇO - ${typeLabel.toUpperCase()}`),
+      React.createElement(
+        Text,
+        { style: noteStyles.title },
+        `NOTA DE SERVIÇO - ${typeLabel.toUpperCase()}`
+      ),
       // Client data
-      React.createElement(Text, { style: noteStyles.sectionTitle }, "DADOS DO CLIENTE"),
+      React.createElement(
+        Text,
+        { style: noteStyles.sectionTitle },
+        "DADOS DO CLIENTE"
+      ),
       React.createElement(
         View,
         null,
@@ -226843,12 +226950,20 @@ function NoteDocument({ note, client, settings: settings2, collaboratorName }) {
           View,
           { style: noteStyles.row },
           React.createElement(Text, { style: noteStyles.label }, "CPF:"),
-          React.createElement(Text, { style: noteStyles.value }, formatCpf(client.cpf))
+          React.createElement(
+            Text,
+            { style: noteStyles.value },
+            formatCpf(client.cpf)
+          )
         ),
         React.createElement(
           View,
           { style: noteStyles.row },
-          React.createElement(Text, { style: noteStyles.label }, "Endereço:"),
+          React.createElement(
+            Text,
+            { style: noteStyles.label },
+            "Endereço:"
+          ),
           React.createElement(
             Text,
             { style: noteStyles.value },
@@ -226859,13 +226974,21 @@ function NoteDocument({ note, client, settings: settings2, collaboratorName }) {
           View,
           { style: noteStyles.row },
           React.createElement(Text, { style: noteStyles.label }, "Telefone:"),
-          React.createElement(Text, { style: noteStyles.value }, formatPhone(client.phone))
+          React.createElement(
+            Text,
+            { style: noteStyles.value },
+            formatPhone(client.phone)
+          )
         ),
         client.email ? React.createElement(
           View,
           { style: noteStyles.row },
           React.createElement(Text, { style: noteStyles.label }, "Email:"),
-          React.createElement(Text, { style: noteStyles.value }, client.email)
+          React.createElement(
+            Text,
+            { style: noteStyles.value },
+            client.email
+          )
         ) : null
       ),
       // Items table
@@ -226876,24 +226999,113 @@ function NoteDocument({ note, client, settings: settings2, collaboratorName }) {
         React.createElement(
           View,
           { style: noteStyles.tableHeader },
-          React.createElement(Text, { style: { ...noteStyles.col1, ...noteStyles.tableHeaderText } }, "Descrição"),
-          React.createElement(Text, { style: { ...noteStyles.col2, ...noteStyles.tableHeaderText } }, "Qtd"),
-          React.createElement(Text, { style: { ...noteStyles.col3, ...noteStyles.tableHeaderText } }, "Vlr.Unit."),
-          React.createElement(Text, { style: { ...noteStyles.col4, ...noteStyles.tableHeaderText } }, "Subtotal")
+          React.createElement(
+            Text,
+            { style: { ...noteStyles.col1, ...noteStyles.tableHeaderText } },
+            "Descrição"
+          ),
+          React.createElement(
+            Text,
+            { style: { ...noteStyles.col2, ...noteStyles.tableHeaderText } },
+            "Qtd"
+          ),
+          React.createElement(
+            Text,
+            { style: { ...noteStyles.col3, ...noteStyles.tableHeaderText } },
+            "Vlr.Unit."
+          ),
+          React.createElement(
+            Text,
+            { style: { ...noteStyles.col4, ...noteStyles.tableHeaderText } },
+            "Subtotal"
+          )
         ),
         ...note.items.map(
           (item, i2) => React.createElement(
             View,
-            { style: i2 % 2 === 0 ? noteStyles.tableRow : noteStyles.tableRowAlt, key: String(i2) },
-            React.createElement(Text, { style: noteStyles.col1 }, item.description),
-            React.createElement(Text, { style: noteStyles.col2 }, String(item.quantity)),
-            React.createElement(Text, { style: noteStyles.col3 }, formatCurrency(item.unitPrice)),
-            React.createElement(Text, { style: noteStyles.col4 }, formatCurrency(item.subtotal))
+            {
+              style: i2 % 2 === 0 ? noteStyles.tableRow : noteStyles.tableRowAlt,
+              key: String(i2)
+            },
+            React.createElement(
+              Text,
+              { style: noteStyles.col1 },
+              item.description
+            ),
+            React.createElement(
+              Text,
+              { style: noteStyles.col2 },
+              String(item.quantity)
+            ),
+            React.createElement(
+              Text,
+              { style: noteStyles.col3 },
+              formatCurrency(item.unitPrice)
+            ),
+            React.createElement(
+              Text,
+              { style: noteStyles.col4 },
+              formatCurrency(item.subtotal)
+            )
+          )
+        )
+      ),
+      // Dates section
+      React.createElement(
+        Text,
+        { style: noteStyles.sectionTitle },
+        "DATAS"
+      ),
+      React.createElement(
+        View,
+        { style: noteStyles.datesRow },
+        React.createElement(
+          View,
+          { style: noteStyles.dateCol },
+          React.createElement(Text, { style: noteStyles.dateLabelText }, "Data evento"),
+          React.createElement(
+            Text,
+            { style: noteStyles.dateValueText },
+            dateEvent ? new Date(dateEvent).toLocaleDateString("pt-BR") : "___/___/______"
+          )
+        ),
+        React.createElement(
+          View,
+          { style: noteStyles.dateCol },
+          React.createElement(Text, { style: noteStyles.dateLabelText }, "Data prova"),
+          React.createElement(
+            Text,
+            { style: noteStyles.dateValueText },
+            dateProva ? new Date(dateProva).toLocaleDateString("pt-BR") : "___/___/______"
+          )
+        ),
+        React.createElement(
+          View,
+          { style: noteStyles.dateCol },
+          React.createElement(Text, { style: noteStyles.dateLabelText }, "Data retirada"),
+          React.createElement(
+            Text,
+            { style: noteStyles.dateValueText },
+            dateFrom ? new Date(dateFrom).toLocaleDateString("pt-BR") : "___/___/______"
+          )
+        ),
+        React.createElement(
+          View,
+          { style: noteStyles.dateCol },
+          React.createElement(Text, { style: noteStyles.dateLabelText }, "Data devolução"),
+          React.createElement(
+            Text,
+            { style: noteStyles.dateValueText },
+            dateTo ? new Date(dateTo).toLocaleDateString("pt-BR") : "___/___/______"
           )
         )
       ),
       // Accessories
-      React.createElement(Text, { style: noteStyles.sectionTitle }, "ACESSÓRIOS"),
+      React.createElement(
+        Text,
+        { style: noteStyles.sectionTitle },
+        "ACESSÓRIOS"
+      ),
       React.createElement(
         View,
         { style: noteStyles.accessoriesGrid },
@@ -226901,8 +227113,18 @@ function NoteDocument({ note, client, settings: settings2, collaboratorName }) {
           (acc, i2) => React.createElement(
             View,
             { style: noteStyles.accessoryItem, key: String(i2) },
-            React.createElement(Text, { style: acc.checked ? noteStyles.checkboxChecked : noteStyles.checkbox }, acc.checked ? "X" : " "),
-            React.createElement(Text, null, `${acc.name}${acc.checked && acc.price > 0 ? ` (${formatCurrency(acc.price)})` : ""}`)
+            React.createElement(
+              Text,
+              {
+                style: acc.checked ? noteStyles.checkboxChecked : noteStyles.checkbox
+              },
+              acc.checked ? "X" : " "
+            ),
+            React.createElement(
+              Text,
+              null,
+              `${acc.name}${acc.checked && acc.price > 0 ? ` (${formatCurrency(acc.price)})` : ""}`
+            )
           )
         )
       ),
@@ -226913,24 +227135,52 @@ function NoteDocument({ note, client, settings: settings2, collaboratorName }) {
         React.createElement(
           View,
           { style: noteStyles.totalRow },
-          React.createElement(Text, { style: noteStyles.totalLabel }, "Total Itens:"),
-          React.createElement(Text, { style: noteStyles.totalValue }, formatCurrency(note.totalItems))
+          React.createElement(
+            Text,
+            { style: noteStyles.totalLabel },
+            "Total Itens:"
+          ),
+          React.createElement(
+            Text,
+            { style: noteStyles.totalValue },
+            formatCurrency(note.totalItems)
+          )
         ),
         React.createElement(
           View,
           { style: noteStyles.totalRow },
-          React.createElement(Text, { style: noteStyles.totalLabel }, "Total Acessórios:"),
-          React.createElement(Text, { style: noteStyles.totalValue }, formatCurrency(note.totalAccessories))
+          React.createElement(
+            Text,
+            { style: noteStyles.totalLabel },
+            "Total Acessórios:"
+          ),
+          React.createElement(
+            Text,
+            { style: noteStyles.totalValue },
+            formatCurrency(note.totalAccessories)
+          )
         ),
         React.createElement(
           View,
           { style: noteStyles.totalGeneral },
-          React.createElement(Text, { style: noteStyles.totalGeneralLabel }, "TOTAL GERAL:"),
-          React.createElement(Text, { style: noteStyles.totalGeneralValue }, formatCurrency(note.totalGeneral))
+          React.createElement(
+            Text,
+            { style: noteStyles.totalGeneralLabel },
+            "TOTAL GERAL:"
+          ),
+          React.createElement(
+            Text,
+            { style: noteStyles.totalGeneralValue },
+            formatCurrency(note.totalGeneral)
+          )
         )
       ),
       // Payment methods
-      React.createElement(Text, { style: noteStyles.sectionTitle }, "FORMA DE PAGAMENTO"),
+      React.createElement(
+        Text,
+        { style: noteStyles.sectionTitle },
+        "FORMA DE PAGAMENTO"
+      ),
       React.createElement(
         View,
         { style: noteStyles.paymentSection },
@@ -226938,7 +227188,11 @@ function NoteDocument({ note, client, settings: settings2, collaboratorName }) {
           (pm, i2) => React.createElement(
             View,
             { style: noteStyles.paymentItem, key: String(i2) },
-            React.createElement(Text, { style: noteStyles.checkboxChecked }, "X"),
+            React.createElement(
+              Text,
+              { style: noteStyles.checkboxChecked },
+              "X"
+            ),
             React.createElement(Text, null, ` ${pm}`)
           )
         )
@@ -226957,7 +227211,11 @@ function NoteDocument({ note, client, settings: settings2, collaboratorName }) {
           View,
           { style: noteStyles.signatureBlock },
           React.createElement(View, { style: noteStyles.signatureLine }),
-          React.createElement(Text, null, collaboratorName || settings2.companyName)
+          React.createElement(
+            Text,
+            null,
+            collaboratorName || settings2.companyName
+          )
         )
       ),
       // Footer
@@ -226974,7 +227232,14 @@ function NoteDocument({ note, client, settings: settings2, collaboratorName }) {
     )
   );
 }
-function ContractDocumentPdf({ note, client, settings: settings2, dateFrom, dateTo, collaboratorName }) {
+function ContractDocumentPdf({
+  note,
+  client,
+  settings: settings2,
+  dateFrom,
+  dateTo,
+  collaboratorName
+}) {
   const typeLabel = note.type === "vestido" ? "Vestidos" : "Ternos";
   const itemDescriptions = note.items.map((i2) => i2.description).join(", ");
   const checkedAccessories = note.accessories.filter((a2) => a2.checked).map((a2) => a2.name).join(", ");
@@ -226992,7 +227257,11 @@ function ContractDocumentPdf({ note, client, settings: settings2, dateFrom, date
       React.createElement(
         View,
         { style: contractStyles.watermarkContainer, fixed: true },
-        React.createElement(Text, { style: contractStyles.watermarkText }, settings2.companyName.toUpperCase())
+        React.createElement(
+          Text,
+          { style: contractStyles.watermarkText },
+          settings2.companyName.toUpperCase()
+        )
       ),
       // Title
       React.createElement(
@@ -227000,7 +227269,11 @@ function ContractDocumentPdf({ note, client, settings: settings2, dateFrom, date
         { style: contractStyles.title },
         `Instrumento Particular de Locação de ${typeLabel}`
       ),
-      React.createElement(Text, { style: contractStyles.subtitle }, settings2.companyName),
+      React.createElement(
+        Text,
+        { style: contractStyles.subtitle },
+        settings2.companyName
+      ),
       // Intro paragraph
       React.createElement(
         Text,
@@ -227011,71 +227284,29 @@ function ContractDocumentPdf({ note, client, settings: settings2, dateFrom, date
       React.createElement(
         Text,
         { style: contractStyles.paragraph },
-        `Cláusula primeira: Constitui objeto deste contrato o aluguel ${note.type === "vestido" ? "do vestido" : "do terno"} ${itemDescriptions || "________________________________"}${checkedAccessories ? `, e/ou acessórios ${checkedAccessories}` : ""}, no valor de ${totalValue}, do dia ${dateFromStr} ao dia ${dateToStr}.`
+        React.createElement(Text, { style: contractStyles.bold }, "Cláusula primeira: "),
+        `Constitui objeto deste contrato o aluguel ${note.type === "vestido" ? "do vestido" : "do terno"} ${itemDescriptions || "________________________________"}${checkedAccessories ? `, e/ou acessórios ${checkedAccessories}` : ""}, no valor de ${totalValue}, do dia ${dateFromStr} ao dia ${dateToStr}.`
       ),
       // Clause 2
       React.createElement(
         Text,
         { style: contractStyles.paragraph },
-        `Cláusula segunda: A ${settings2.companyName} se compromete a entregar ${note.type === "vestido" ? "o vestido lavado e passado" : "o terno limpo e passado"} e em perfeito estado de conservação e uso, na data constante da cláusula primeira.`
-      ),
-      React.createElement(
-        Text,
-        { style: contractStyles.paragraph },
-        `Parágrafo primeiro: No momento da entrega, ${note.type === "vestido" ? "a locatária" : "o locatário"} declara ter vistoriado e recebido a(s) peça(s) em perfeitas condições.`
+        React.createElement(Text, { style: contractStyles.bold }, "Cláusula segunda: "),
+        `A ${settings2.companyName} se compromete a entregar ${note.type === "vestido" ? "o vestido lavado e passado" : "o terno limpo e passado"} e em perfeito estado de conservação e uso, na data constante da cláusula primeira. No momento da entrega, ${note.type === "vestido" ? "a locatária" : "o locatário"} declara ter vistoriado e recebido a(s) peça(s) em perfeitas condições.`
       ),
       // Clause 3
       React.createElement(
         Text,
         { style: contractStyles.paragraph },
-        `Cláusula terceira: ${note.type === "vestido" ? "O vestido" : "O terno"} e/ou acessórios deverá(rão) ser devolvido(s) em data acordada com ${note.type === "vestido" ? "a locatária" : "o locatário"} nas mesmas condições de conservação em que foi entregue. A ${settings2.companyName} se compromete ao transporte da entrega e a devolução dos mesmos mediante pagamento do frete, conforme o endereço ${note.type === "vestido" ? "da locatária" : "do locatário"}.`
-      ),
-      React.createElement(
-        Text,
-        { style: contractStyles.paragraph },
-        `Parágrafo primeiro: Em caso da não devolução ${note.type === "vestido" ? "do vestido" : "do terno"} e/ou acessórios na data determinada, será cobrada uma taxa (20% do valor do aluguel) por dia de atraso.`
-      ),
-      React.createElement(
-        Text,
-        { style: contractStyles.paragraph },
-        `Parágrafo segundo: Se houver dano reparável na devolução ${note.type === "vestido" ? "do vestido" : "do terno"} e/ou acessórios, ${note.type === "vestido" ? "a locatária" : "o locatário"} deverá pagar o valor do reparo, a ser realizado por empresa escolhida pela Locadora, conforme nota fiscal ou orçamento apresentado.`
-      ),
-      React.createElement(
-        Text,
-        { style: contractStyles.paragraph },
-        `Parágrafo terceiro: Em caso de dano irreparável ou perda na devolução ${note.type === "vestido" ? "do vestido" : "do terno"} e/ou acessórios, ${note.type === "vestido" ? "a locatária" : "o locatário"} deverá pagar o valor referente aos mesmos.`
+        React.createElement(Text, { style: contractStyles.bold }, "Cláusula terceira: "),
+        `${note.type === "vestido" ? "O vestido" : "O terno"} e/ou acessórios deverá(rão) ser devolvido(s) em data acordada com ${note.type === "vestido" ? "a locatária" : "o locatário"} nas mesmas condições de conservação em que foi entregue. Em caso de não devolução na data determinada, será cobrada uma taxa de 20% do valor do aluguel por dia de atraso. Danos reparáveis ou irreparaáveis implicarão em cobrança do custo do reparo ou do valor integral da peça, respectivamente.`
       ),
       // Clause 4
       React.createElement(
         Text,
         { style: contractStyles.paragraph },
-        `Cláusula Quarta: A não devolução no prazo de 10 (dez) dias a contar da data prevista, ${note.type === "vestido" ? "do vestido" : "do terno"} e/ou acessórios descritos nesse contrato, será considerada EXTRAVIO ou ROUBO, sendo que ${note.type === "vestido" ? "a Locatária" : "o Locatário"} terá que pagar 4 (quatro) vezes o valor do aluguel.`
-      ),
-      React.createElement(
-        Text,
-        { style: contractStyles.paragraph },
-        `Parágrafo primeiro: ${note.type === "vestido" ? "A Locatária" : "O Locatário"} poderá fazer reserva antecipada ${note.type === "vestido" ? "do vestido" : "do terno"} e/ou acessórios mediante o pagamento antecipado de 50% do valor total do aluguel e assinatura do presente instrumento.`
-      ),
-      React.createElement(
-        Text,
-        { style: contractStyles.paragraph },
-        `Parágrafo segundo: O valor referente à reserva não será devolvido sob qualquer hipótese, mesmo em caso de cancelamento do contrato.`
-      ),
-      React.createElement(
-        Text,
-        { style: contractStyles.paragraph },
-        `Parágrafo terceiro: Em caso de cancelamento de reserva ${note.type === "vestido" ? "a locatária" : "o locatário"} tem direito a ficar com um crédito referente ao valor pago, para ser usado em uma outra oportunidade.`
-      ),
-      // Clause 5
-      React.createElement(
-        Text,
-        { style: contractStyles.paragraph },
-        `Cláusula Quinta: As partes elegem o Foro da Comarca de Belo Horizonte/Minas Gerais, como o competente para dirimir quaisquer controvérsias decorrentes do presente contrato, à exclusão de qualquer outro, por mais privilegiado que seja.`
-      ),
-      React.createElement(
-        Text,
-        { style: contractStyles.paragraph },
-        `E por estarem justos e acordados, firmam o presente contrato em 02 (duas) vias de igual teor e forma.`
+        React.createElement(Text, { style: contractStyles.bold }, "Cláusula quarta: "),
+        `A não devolução no prazo de 10 (dez) dias a contar da data prevista, ${note.type === "vestido" ? "do vestido" : "do terno"} e/ou acessórios descritos nesse contrato, será considerada EXTRAVIO. O valor referente à reserva não será devolvido sob qualquer hipótese, mesmo em caso de cancelamento do contrato. Em caso de cancelamento, ${note.type === "vestido" ? "a locatária" : "o locatário"} tem direito a ficar com um crédito referente ao valor pago, para ser usado em uma outra oportunidade.`
       ),
       // Date
       React.createElement(
@@ -227091,13 +227322,21 @@ function ContractDocumentPdf({ note, client, settings: settings2, dateFrom, date
           View,
           { style: contractStyles.signatureBlock },
           React.createElement(View, { style: contractStyles.signatureLine }),
-          React.createElement(Text, { style: { textAlign: "center", fontSize: 11 } }, client.name)
+          React.createElement(
+            Text,
+            { style: { textAlign: "center", fontSize: 11 } },
+            client.name
+          )
         ),
         React.createElement(
           View,
           { style: contractStyles.signatureBlock },
           React.createElement(View, { style: contractStyles.signatureLine }),
-          React.createElement(Text, { style: { textAlign: "center", fontSize: 11 } }, collaboratorName || settings2.companyRepresentative || settings2.companyName)
+          React.createElement(
+            Text,
+            { style: { textAlign: "center", fontSize: 11 } },
+            collaboratorName || settings2.companyName
+          )
         )
       ),
       // Footer with Logo (Fixed on every page)
@@ -227136,9 +227375,15 @@ async function generatePdf(data2) {
     if (data2.settings.companyLogo && fs.existsSync(data2.settings.companyLogo)) {
       try {
         logoBuffer = fs.readFileSync(data2.settings.companyLogo);
-        logger.debug("pdf:generate:logo_loaded", { logoPath: data2.settings.companyLogo, sizeKB: Math.round(logoBuffer.length / 1024) });
+        logger.debug("pdf:generate:logo_loaded", {
+          logoPath: data2.settings.companyLogo,
+          sizeKB: Math.round(logoBuffer.length / 1024)
+        });
       } catch (e2) {
-        logger.error("pdf:generate:logo_error", { error: e2.message, logoPath: data2.settings.companyLogo });
+        logger.error("pdf:generate:logo_error", {
+          error: e2.message,
+          logoPath: data2.settings.companyLogo
+        });
       }
     }
     const docProps = {
@@ -227149,14 +227394,20 @@ async function generatePdf(data2) {
       }
     };
     logger.debug("pdf:generate:note_start", { pdfPath });
-    const noteDoc = React.createElement(NoteDocument, docProps);
+    const noteDoc = React.createElement(
+      NoteDocument,
+      docProps
+    );
     await index.renderToFile(noteDoc, pdfPath);
     logger.debug("pdf:generate:note_complete", { pdfPath });
     let contractPdfPath;
     if (data2.generateContract) {
       contractPdfPath = path.join(outputFolder, `${baseName}_contrato.pdf`);
       logger.debug("pdf:generate:contract_start", { contractPdfPath });
-      const contractDoc = React.createElement(ContractDocumentPdf, docProps);
+      const contractDoc = React.createElement(
+        ContractDocumentPdf,
+        docProps
+      );
       await index.renderToFile(contractDoc, contractPdfPath);
       logger.debug("pdf:generate:contract_complete", { contractPdfPath });
     }
@@ -227182,7 +227433,6 @@ function registerNoteHandlers() {
         let baseQuery = `
                 FROM notes n
                 LEFT JOIN clients c ON n.client_id = c.id
-                LEFT JOIN collaborators col ON n.collaborator_id = col.id
                 WHERE 1=1
             `;
         const params = [];
@@ -227198,10 +227448,6 @@ function registerNoteHandlers() {
           baseQuery += " AND n.client_id = ?";
           params.push(filters.clientId);
         }
-        if (filters?.collaboratorId) {
-          baseQuery += " AND n.collaborator_id = ?";
-          params.push(filters.collaboratorId);
-        }
         if (filters?.type) {
           baseQuery += " AND n.type = ?";
           params.push(filters.type);
@@ -227214,7 +227460,7 @@ function registerNoteHandlers() {
         const countResult = sqlite2.prepare(countQuery).get(...params);
         const total = countResult.total;
         const dataQuery = `
-                SELECT n.*, c.name as client_name, c.cpf as client_cpf, col.name as collaborator_name
+                SELECT n.*, c.name as client_name, c.cpf as client_cpf
                 ${baseQuery}
                 ORDER BY n.created_at DESC
                 LIMIT ? OFFSET ?
@@ -227232,13 +227478,13 @@ function registerNoteHandlers() {
           totalItems: row.total_items,
           totalAccessories: row.total_accessories,
           totalGeneral: row.total_general,
-          collaboratorId: row.collaborator_id || null,
           pdfPath: row.pdf_path,
           contractPdfPath: row.contract_pdf_path,
           createdAt: row.created_at,
           clientName: row.client_name,
           clientCpf: row.client_cpf,
-          collaboratorName: row.collaborator_name || void 0
+          dateEvent: row.date_event || null,
+          dateProva: row.date_prova || null
         }));
         logger.info("notes:list:result", { notesCount: notes2.length, total, page: filters?.page || 1 });
         return { notes: notes2, total };
@@ -227268,27 +227514,36 @@ function registerNoteHandlers() {
         if (!clientRow) throw new Error("Cliente não encontrado");
         let collaboratorName;
         if (data2.collaboratorId) {
-          const collabRow = sqlite2.prepare("SELECT name FROM collaborators WHERE id = ?").get(data2.collaboratorId);
-          if (collabRow) collaboratorName = collabRow.name;
+          const collaboratorRow = db2.select().from(collaborators).where(drizzleOrm.eq(collaborators.id, data2.collaboratorId)).all()[0];
+          collaboratorName = collaboratorRow?.name;
         }
         const settingsFullRow = sqlite2.prepare("SELECT * FROM settings WHERE id = 1").get();
-        const now = (/* @__PURE__ */ new Date()).toISOString().replace("T", " ").substring(0, 19);
+        const now = (/* @__PURE__ */ new Date()).toLocaleString("sv-SE").replace("T", " ").substring(0, 19);
         const result = db2.insert(notes).values({
           noteNumber,
           year: currentYear,
           type: data2.type,
           clientId: data2.clientId,
-          collaboratorId: data2.collaboratorId || null,
           items: JSON.stringify(data2.items),
           accessories: JSON.stringify(data2.accessories),
           paymentMethods: JSON.stringify(data2.paymentMethods),
           totalItems: data2.totalItems,
           totalAccessories: data2.totalAccessories,
           totalGeneral: data2.totalGeneral,
-          createdAt: now
+          collaboratorId: data2.collaboratorId || null,
+          createdAt: now,
+          dateEvent: data2.dateEvent || null,
+          dateProva: data2.dateProva || null
         }).returning().all();
         const note = result[0];
         try {
+          let companyPhones = [];
+          try {
+            const p2 = settingsFullRow.company_phones;
+            if (p2?.startsWith("[")) companyPhones = JSON.parse(p2);
+            else if (p2) companyPhones = [p2];
+          } catch {
+          }
           const pdfResult = await generatePdf({
             note: {
               ...note,
@@ -227301,11 +227556,11 @@ function registerNoteHandlers() {
             },
             client: clientRow,
             settings: {
-              companyName: settingsFullRow.company_name || "",
+              companyName: settingsFullRow.company_name || "Empresa",
               companyLogo: settingsFullRow.company_logo || null,
               companyAddress: settingsFullRow.company_address || "",
               companyInstagram: settingsFullRow.company_instagram || "",
-              companyPhones: JSON.parse(settingsFullRow.company_phones || "[]"),
+              companyPhones,
               companyCnpj: settingsFullRow.company_cnpj || "",
               companyRepresentative: settingsFullRow.company_representative || "",
               pdfOutputFolder: settingsFullRow.pdf_output_folder || ""
@@ -227313,6 +227568,8 @@ function registerNoteHandlers() {
             generateContract: data2.generateContract,
             dateFrom: data2.dateFrom,
             dateTo: data2.dateTo,
+            dateEvent: data2.dateEvent,
+            dateProva: data2.dateProva,
             collaboratorName
           });
           db2.update(notes).set({
@@ -227320,38 +227577,27 @@ function registerNoteHandlers() {
             contractPdfPath: pdfResult.contractPdfPath || null
           }).where(drizzleOrm.eq(notes.id, note.id)).run();
           sqlite2.prepare("UPDATE settings SET note_number_sequence = note_number_sequence + 1 WHERE id = 1").run();
-          const createdNote = {
-            id: note.id,
-            noteNumber,
-            year: currentYear,
-            type: data2.type,
-            clientId: data2.clientId,
+          const result2 = {
+            ...note,
             items: data2.items,
             accessories: data2.accessories,
             paymentMethods: data2.paymentMethods,
-            totalItems: data2.totalItems,
-            totalAccessories: data2.totalAccessories,
-            totalGeneral: data2.totalGeneral,
-            collaboratorId: data2.collaboratorId || null,
             pdfPath: pdfResult.pdfPath,
             contractPdfPath: pdfResult.contractPdfPath || null,
-            createdAt: now,
             clientName: clientRow.name,
-            clientCpf: clientRow.cpf,
-            collaboratorName
+            clientCpf: clientRow.cpf
           };
           logger.info("notes:create:success", {
-            id: createdNote.id,
-            noteNumber: createdNote.noteNumber,
-            year: createdNote.year,
-            type: createdNote.type,
+            id: note.id,
+            noteNumber: note.noteNumber,
+            year: note.year,
+            type: note.type,
             clientName: clientRow.name,
-            totalGeneral: createdNote.totalGeneral,
-            pdfGenerated: !!createdNote.pdfPath,
-            contractGenerated: !!createdNote.contractPdfPath,
-            contractPdfPath: createdNote.contractPdfPath
+            totalGeneral: note.totalGeneral,
+            pdfGenerated: !!pdfResult.pdfPath,
+            contractGenerated: !!pdfResult.contractPdfPath
           });
-          return createdNote;
+          return result2;
         } catch (pdfError) {
           logger.error("notes:create:pdf_error", { error: pdfError.message, noteId: note.id });
           db2.delete(notes).where(drizzleOrm.eq(notes.id, note.id)).run();
@@ -227362,6 +227608,66 @@ function registerNoteHandlers() {
         logger.error("notes:create:error", { error: error.message, data: { type: data2.type, clientId: data2.clientId } });
         throw new Error(error.message || "Erro ao criar nota");
       }
+    });
+  });
+  electron.ipcMain.handle("notes:regeneratePdf", async (_event, noteId) => {
+    return logger.timeAsync("NOTE_REGENERATE_PDF", async () => {
+      logger.info("notes:regeneratePdf", { noteId });
+      const db2 = getDb();
+      const sqlite2 = getSqlite();
+      const noteRow = sqlite2.prepare("SELECT * FROM notes WHERE id = ?").get(noteId);
+      if (!noteRow) throw new Error("Nota não encontrada");
+      const clientRow = db2.select().from(clients).where(drizzleOrm.eq(clients.id, noteRow.client_id)).all()[0];
+      if (!clientRow) throw new Error("Cliente não encontrado");
+      let collaboratorName;
+      if (noteRow.collaborator_id) {
+        const collabRow = db2.select().from(collaborators).where(drizzleOrm.eq(collaborators.id, noteRow.collaborator_id)).all()[0];
+        collaboratorName = collabRow?.name;
+      }
+      const settingsRow = sqlite2.prepare("SELECT * FROM settings WHERE id = 1").get();
+      let companyPhones = [];
+      try {
+        const p2 = settingsRow.company_phones;
+        if (p2?.startsWith("[")) companyPhones = JSON.parse(p2);
+        else if (p2) companyPhones = [p2];
+      } catch {
+      }
+      const pdfResult = await generatePdf({
+        note: {
+          id: noteRow.id,
+          noteNumber: noteRow.note_number,
+          year: noteRow.year,
+          type: noteRow.type,
+          items: JSON.parse(noteRow.items || "[]"),
+          accessories: JSON.parse(noteRow.accessories || "[]"),
+          paymentMethods: JSON.parse(noteRow.payment_methods || "[]"),
+          totalItems: noteRow.total_items,
+          totalAccessories: noteRow.total_accessories,
+          totalGeneral: noteRow.total_general,
+          createdAt: noteRow.created_at
+        },
+        client: clientRow,
+        settings: {
+          companyName: settingsRow.company_name || "Empresa",
+          companyLogo: settingsRow.company_logo || null,
+          companyAddress: settingsRow.company_address || "",
+          companyInstagram: settingsRow.company_instagram || "",
+          companyPhones,
+          companyCnpj: settingsRow.company_cnpj || "",
+          companyRepresentative: settingsRow.company_representative || "",
+          pdfOutputFolder: settingsRow.pdf_output_folder || ""
+        },
+        generateContract: !!noteRow.contract_pdf_path,
+        dateEvent: noteRow.date_event || void 0,
+        dateProva: noteRow.date_prova || void 0,
+        collaboratorName
+      });
+      db2.update(notes).set({
+        pdfPath: pdfResult.pdfPath,
+        contractPdfPath: pdfResult.contractPdfPath || null
+      }).where(drizzleOrm.eq(notes.id, noteId)).run();
+      logger.info("notes:regeneratePdf:success", { noteId, pdfPath: pdfResult.pdfPath });
+      return pdfResult;
     });
   });
   electron.ipcMain.handle("notes:delete", async (_event, id) => {

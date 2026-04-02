@@ -19,6 +19,7 @@ const api: ElectronAPI = {
     notesCreate: (data) => ipcRenderer.invoke('notes:create', data),
     notesDelete: (id) => ipcRenderer.invoke('notes:delete', id),
     notesGetNextNumber: () => ipcRenderer.invoke('notes:getNextNumber'),
+    notesRegeneratePdf: (noteId) => ipcRenderer.invoke('notes:regeneratePdf', noteId),
 
     // Settings
     settingsGet: () => ipcRenderer.invoke('settings:get'),
