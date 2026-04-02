@@ -9,7 +9,10 @@ import { logger } from '../logger'
 const GOOGLE_CLIENT_ID = '***REMOVED***'
 const GOOGLE_CLIENT_SECRET = '***REMOVED***'
 
-const SCOPES = ['https://www.googleapis.com/auth/drive.file']
+const SCOPES = [
+    'https://www.googleapis.com/auth/drive.file',
+    'https://www.googleapis.com/auth/userinfo.email'
+]
 const TOKENS_PATH = path.join(app.getPath('userData'), 'google-tokens.json')
 const DB_PATH = path.join(app.getPath('userData'), 'aluguel-notas.db')
 const BACKUP_FILENAME = 'aluguel-notas-backup.db'
