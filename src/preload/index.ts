@@ -32,7 +32,15 @@ const api: ElectronAPI = {
     pdfPrint: (filePath) => ipcRenderer.invoke('pdf:print', filePath),
 
     // ViaCEP
-    viaCepFetch: (cep) => ipcRenderer.invoke('viacep:fetch', cep)
+    viaCepFetch: (cep) => ipcRenderer.invoke('viacep:fetch', cep),
+
+    // Backup
+    backupStatus: () => ipcRenderer.invoke('backup:status'),
+    backupConnect: () => ipcRenderer.invoke('backup:connect'),
+    backupDisconnect: () => ipcRenderer.invoke('backup:disconnect'),
+    backupUpload: () => ipcRenderer.invoke('backup:upload'),
+    backupRestore: () => ipcRenderer.invoke('backup:restore'),
+    backupSetSchedule: (days: number) => ipcRenderer.invoke('backup:setSchedule', days),
 }
 
 contextBridge.exposeInMainWorld('api', api)
