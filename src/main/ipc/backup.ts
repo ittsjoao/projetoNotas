@@ -2,7 +2,6 @@ import { ipcMain, shell, app, Notification } from 'electron'
 import http from 'http'
 import path from 'path'
 import fs from 'fs'
-import crypto from 'crypto'
 import { google } from 'googleapis'
 import { getSqlite, initDatabase } from '../database'
 import { logger } from '../logger'
@@ -29,7 +28,7 @@ function saveTokens(tokens: any): void {
 }
 
 function makeOAuth2Client() {
-    return new google.auth.OAuth2(GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, 'http://localhost')
+    return new google.auth.OAuth2(GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, 'http://localhost:42800')
 }
 
 async function getAuthorizedClient() {
@@ -79,21 +78,14 @@ export function registerBackupHandlers(): void {
     })
 
     ipcMain.handle('backup:connect', async () => {
-        const oauth2 = makeOAuth2Client()
-
-        const codeVerifier = crypto.randomBytes(32).toString('base64url')
-        const codeChallenge = crypto.createHash('sha256').update(codeVerifier).digest('base64url')
-
         const port = 42800
-        const oauth2WithPort = new google.auth.OAuth2(
+        const oauth2 = new google.auth.OAuth2(
             GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, `http://localhost:${port}`
         )
 
-        const authUrl = oauth2WithPort.generateAuthUrl({
+        const authUrl = oauth2.generateAuthUrl({
             access_type: 'offline',
             scope: SCOPES,
-            code_challenge: codeChallenge,
-            code_challenge_method: 'S256',
             prompt: 'consent'
         })
 
@@ -107,17 +99,15 @@ export function registerBackupHandlers(): void {
                 if (code) resolve(code)
                 else reject(new Error('Código não recebido'))
             })
-            server.listen(port, () => {
-                shell.openExternal(authUrl)
-            })
+            server.listen(port, () => shell.openExternal(authUrl))
             setTimeout(() => { server.close(); reject(new Error('Timeout de autenticação')) }, 120000)
         })
 
-        const { tokens } = await oauth2WithPort.getToken({ code, codeVerifier })
+        const { tokens } = await oauth2.getToken(code)
         saveTokens(tokens)
 
-        oauth2WithPort.setCredentials(tokens)
-        const oauth2Api = google.oauth2({ version: 'v2', auth: oauth2WithPort })
+        oauth2.setCredentials(tokens)
+        const oauth2Api = google.oauth2({ version: 'v2', auth: oauth2 })
         const info = await oauth2Api.userinfo.get()
         return info.data.email ?? 'conta conectada'
     })
