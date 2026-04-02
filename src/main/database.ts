@@ -101,6 +101,8 @@ export function initDatabase(): ReturnType<typeof drizzle> {
     "ALTER TABLE notes ADD COLUMN contract_pdf_path TEXT",
     "ALTER TABLE notes ADD COLUMN date_event TEXT",
     "ALTER TABLE notes ADD COLUMN date_prova TEXT",
+    "ALTER TABLE notes ADD COLUMN date_from TEXT",
+    "ALTER TABLE notes ADD COLUMN date_to TEXT",
     // backup
     "ALTER TABLE settings ADD COLUMN backup_schedule_days INTEGER DEFAULT 0",
     "ALTER TABLE settings ADD COLUMN backup_last_at TEXT",

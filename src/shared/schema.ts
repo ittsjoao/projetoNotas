@@ -43,6 +43,8 @@ export const notes = sqliteTable('notes', {
     contractPdfPath: text('contract_pdf_path'),
     dateEvent: text('date_event'),
     dateProva: text('date_prova'),
+    dateFrom: text('date_from'),
+    dateTo: text('date_to'),
     createdAt: text('created_at').notNull().default('CURRENT_TIMESTAMP')
 })
 

@@ -143,7 +143,9 @@ export function registerNoteHandlers(): void {
                     collaboratorId: data.collaboratorId || null,
                     createdAt: now,
                     dateEvent: data.dateEvent || null,
-                    dateProva: data.dateProva || null
+                    dateProva: data.dateProva || null,
+                    dateFrom: data.dateFrom || null,
+                    dateTo: data.dateTo || null
                 })
                 .returning()
                 .all()
@@ -295,6 +297,8 @@ export function registerNoteHandlers(): void {
                 generateContract: !!noteRow.contract_pdf_path,
                 dateEvent: noteRow.date_event || undefined,
                 dateProva: noteRow.date_prova || undefined,
+                dateFrom: noteRow.date_from || undefined,
+                dateTo: noteRow.date_to || undefined,
                 collaboratorName
             })
 
