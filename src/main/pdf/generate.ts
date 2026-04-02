@@ -333,8 +333,8 @@ function formatPhone(phone: string): string {
 
 function formatDate(d: string): string {
   if (!d) return "___/___/______";
-  const date = new Date(d);
-  return date.toLocaleDateString("pt-BR");
+  const [year, month, day] = d.split('-');
+  return `${day}/${month}/${year}`;
 }
 
 // ===================== NOTA DOCUMENT =====================
@@ -538,7 +538,7 @@ function NoteDocument({
           React.createElement(
             Text,
             { style: noteStyles.dateValueText },
-            dateEvent ? new Date(dateEvent).toLocaleDateString('pt-BR') : '___/___/______',
+            formatDate(dateEvent),
           ),
         ),
         React.createElement(
@@ -548,7 +548,7 @@ function NoteDocument({
           React.createElement(
             Text,
             { style: noteStyles.dateValueText },
-            dateProva ? new Date(dateProva).toLocaleDateString('pt-BR') : '___/___/______',
+            formatDate(dateProva),
           ),
         ),
         React.createElement(
@@ -558,7 +558,7 @@ function NoteDocument({
           React.createElement(
             Text,
             { style: noteStyles.dateValueText },
-            dateFrom ? new Date(dateFrom).toLocaleDateString('pt-BR') : '___/___/______',
+            formatDate(dateFrom),
           ),
         ),
         React.createElement(
@@ -568,7 +568,7 @@ function NoteDocument({
           React.createElement(
             Text,
             { style: noteStyles.dateValueText },
-            dateTo ? new Date(dateTo).toLocaleDateString('pt-BR') : '___/___/______',
+            formatDate(dateTo),
           ),
         ),
       ),
