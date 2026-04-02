@@ -7,10 +7,8 @@ import { google } from 'googleapis'
 import { getSqlite, initDatabase } from '../database'
 import { logger } from '../logger'
 
-// ─── PREENCHA APÓS CRIAR PROJETO NO GOOGLE CLOUD CONSOLE ───
-const GOOGLE_CLIENT_ID = 'SEU_CLIENT_ID_AQUI'
-const GOOGLE_CLIENT_SECRET = 'SEU_CLIENT_SECRET_AQUI'
-// ────────────────────────────────────────────────────────────
+const GOOGLE_CLIENT_ID = '***REMOVED***'
+const GOOGLE_CLIENT_SECRET = '***REMOVED***'
 
 const SCOPES = ['https://www.googleapis.com/auth/drive.file']
 const TOKENS_PATH = path.join(app.getPath('userData'), 'google-tokens.json')
