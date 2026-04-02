@@ -10,7 +10,7 @@ import {
 } from '@renderer/components/ui/accordion'
 import { Save, FolderOpen, ImagePlus, Plus, X, MapPin, Loader2 } from 'lucide-react'
 import { Separator } from '@renderer/components/ui/separator'
-import type { Settings, SettingsInput } from '@shared/types'
+import type { Settings, SettingsInput, BackupStatus } from '@shared/types'
 import { toast } from 'sonner'
 
 export function SettingsTab(): React.ReactElement {
@@ -21,6 +21,9 @@ export function SettingsTab(): React.ReactElement {
     const [newPaymentMethod, setNewPaymentMethod] = useState('')
     const [newPhone, setNewPhone] = useState('')
     const [fetchingCep, setFetchingCep] = useState(false)
+    const [backupStatus, setBackupStatus] = useState<BackupStatus | null>(null)
+    const [backupLoading, setBackupLoading] = useState(false)
+    const [restoreLoading, setRestoreLoading] = useState(false)
 
     useEffect(() => {
         loadSettings()
@@ -30,9 +33,58 @@ export function SettingsTab(): React.ReactElement {
         try {
             const data = await window.api.settingsGet()
             setSettings(data)
+            const bStatus = await window.api.backupStatus()
+            setBackupStatus(bStatus)
         } catch (err: any) {
             toast.error(err.message || 'Erro ao carregar configurações')
         }
+    }
+
+    const handleBackupConnect = async () => {
+        try {
+            const email = await window.api.backupConnect()
+            toast.success(`Conectado como ${email}`)
+            const bStatus = await window.api.backupStatus()
+            setBackupStatus(bStatus)
+        } catch (err: any) {
+            toast.error(err.message || 'Erro ao conectar com Google')
+        }
+    }
+
+    const handleBackupDisconnect = async () => {
+        await window.api.backupDisconnect()
+        setBackupStatus(prev => prev ? { ...prev, connected: false, email: null } : null)
+        toast.success('Desconectado do Google Drive')
+    }
+
+    const handleBackupUpload = async () => {
+        setBackupLoading(true)
+        try {
+            await window.api.backupUpload()
+            toast.success('Backup enviado ao Google Drive!')
+            const bStatus = await window.api.backupStatus()
+            setBackupStatus(bStatus)
+        } catch (err: any) {
+            toast.error(err.message || 'Erro ao fazer backup')
+        }
+        setBackupLoading(false)
+    }
+
+    const handleBackupRestore = async () => {
+        if (!confirm('Isso substituirá todos os dados locais pelo backup. Continuar?')) return
+        setRestoreLoading(true)
+        try {
+            await window.api.backupRestore()
+            toast.success('Backup restaurado! Reinicie o app para garantir consistência.')
+        } catch (err: any) {
+            toast.error(err.message || 'Erro ao restaurar backup')
+        }
+        setRestoreLoading(false)
+    }
+
+    const handleScheduleChange = async (days: number) => {
+        await window.api.backupSetSchedule(days)
+        setBackupStatus(prev => prev ? { ...prev, scheduleDays: days } : null)
     }
 
     const handleSave = async () => {
@@ -493,6 +545,60 @@ export function SettingsTab(): React.ReactElement {
                     </AccordionContent>
                 </AccordionItem>
             </Accordion>
+
+            {/* Backup Google Drive */}
+            <div className="mt-6 border rounded-lg p-4 space-y-4">
+                <h3 className="font-semibold text-base flex items-center gap-2">
+                    ☁️ Backup no Google Drive
+                </h3>
+
+                {!backupStatus?.connected ? (
+                    <Button onClick={handleBackupConnect} variant="outline">
+                        Conectar com Google Drive
+                    </Button>
+                ) : (
+                    <div className="space-y-4">
+                        <div className="flex items-center justify-between">
+                            <div className="text-sm">
+                                <span className="text-green-600 font-medium">● Conectado</span>
+                                <span className="text-muted-foreground ml-2">{backupStatus.email}</span>
+                            </div>
+                            <Button variant="ghost" size="sm" onClick={handleBackupDisconnect}>
+                                Desconectar
+                            </Button>
+                        </div>
+
+                        {backupStatus.lastBackup && (
+                            <p className="text-sm text-muted-foreground">
+                                Último backup: {new Date(backupStatus.lastBackup).toLocaleString('pt-BR')}
+                            </p>
+                        )}
+
+                        <div className="flex items-center gap-3">
+                            <Label className="text-sm">Periodicidade:</Label>
+                            <select
+                                className="border rounded px-2 py-1 text-sm"
+                                value={backupStatus.scheduleDays}
+                                onChange={(e) => handleScheduleChange(Number(e.target.value))}
+                            >
+                                <option value={0}>Manual</option>
+                                <option value={1}>A cada 1 dia</option>
+                                <option value={7}>A cada 7 dias</option>
+                                <option value={30}>A cada 30 dias</option>
+                            </select>
+                        </div>
+
+                        <div className="flex gap-3">
+                            <Button onClick={handleBackupUpload} disabled={backupLoading} variant="default">
+                                {backupLoading ? 'Enviando...' : 'Fazer Backup Agora'}
+                            </Button>
+                            <Button onClick={handleBackupRestore} disabled={restoreLoading} variant="outline">
+                                {restoreLoading ? 'Restaurando...' : 'Restaurar Backup'}
+                            </Button>
+                        </div>
+                    </div>
+                )}
+            </div>
         </div>
     )
 }
