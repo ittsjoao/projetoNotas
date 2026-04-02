@@ -7,6 +7,7 @@ import { registerNoteHandlers } from './ipc/notes'
 import { registerSettingsHandlers } from './ipc/settings'
 import { registerPdfHandlers } from './ipc/pdf'
 import { registerCollaboratorHandlers } from './ipc/collaborators'
+import { registerBackupHandlers, checkAndRunScheduledBackup } from './ipc/backup'
 import { logger } from './logger'
 
 function createWindow(): void {
@@ -63,6 +64,7 @@ app.whenReady().then(() => {
     logger.info('app:database:init', {})
     initDatabase()
     logger.info('app:database:ready', {})
+    checkAndRunScheduledBackup().catch((e) => logger.error('backup:startup_check:error', { error: e.message }))
 
     // Register IPC handlers
     logger.info('app:ipc:register_start', {})
@@ -71,6 +73,7 @@ app.whenReady().then(() => {
     registerNoteHandlers()
     registerSettingsHandlers()
     registerPdfHandlers()
+    registerBackupHandlers()
     logger.info('app:ipc:register_complete', {})
 
     // Create window
