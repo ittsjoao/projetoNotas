@@ -136,3 +136,12 @@ export function getSqlite(): Database.Database {
   if (!sqlite) throw new Error("Database not initialized");
   return sqlite;
 }
+
+export function reopenDatabase(): void {
+  try { sqlite?.close() } catch { /* ignore */ }
+  // @ts-ignore
+  db = undefined
+  // @ts-ignore
+  sqlite = undefined
+  initDatabase()
+}

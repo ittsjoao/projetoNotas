@@ -3,7 +3,7 @@ import http from 'http'
 import path from 'path'
 import fs from 'fs'
 import { google } from 'googleapis'
-import { getSqlite, initDatabase } from '../database'
+import { getSqlite, reopenDatabase } from '../database'
 import { logger } from '../logger'
 
 const GOOGLE_CLIENT_ID = '***REMOVED***'
@@ -58,18 +58,21 @@ export function registerBackupHandlers(): void {
 
     ipcMain.handle('backup:status', async () => {
         const tokens = loadTokens()
-        if (!tokens) return { connected: false, email: null, lastBackup: null, scheduleDays: 0 }
+        if (!tokens?.refresh_token) return { connected: false, email: null, lastBackup: null, scheduleDays: 0 }
 
         const email: string | null = tokens.cached_email ?? null
 
-        const sqlite = getSqlite()
-        const row = sqlite.prepare('SELECT backup_schedule_days, backup_last_at FROM settings WHERE id = 1').get() as any
-
-        return {
-            connected: !!email,
-            email,
-            lastBackup: row?.backup_last_at ?? null,
-            scheduleDays: row?.backup_schedule_days ?? 0
+        try {
+            const sqlite = getSqlite()
+            const row = sqlite.prepare('SELECT backup_schedule_days, backup_last_at FROM settings WHERE id = 1').get() as any
+            return {
+                connected: true,
+                email,
+                lastBackup: row?.backup_last_at ?? null,
+                scheduleDays: row?.backup_schedule_days ?? 0
+            }
+        } catch {
+            return { connected: true, email, lastBackup: null, scheduleDays: 0 }
         }
     })
 
@@ -175,7 +178,7 @@ export function registerBackupHandlers(): void {
         fs.copyFileSync(tempPath, DB_PATH)
         fs.unlinkSync(tempPath)
 
-        initDatabase()
+        reopenDatabase()
 
         new Notification({
             title: 'Backup restaurado',
