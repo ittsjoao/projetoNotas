@@ -93,19 +93,31 @@ export function registerBackupHandlers(): void {
             const server = http.createServer((req, res) => {
                 const url = new URL(req.url!, `http://localhost:${port}`)
                 const code = url.searchParams.get('code')
+                const error = url.searchParams.get('error')
+
+                // Ignorar requisições sem code nem error (favicon, etc)
+                if (!code && !error) {
+                    res.writeHead(200)
+                    res.end()
+                    return
+                }
+
                 res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
                 res.end('<h2>Autorizado! Pode fechar esta aba.</h2>')
                 server.close()
-                if (code) resolve(code)
-                else reject(new Error('Código não recebido'))
+
+                if (error) reject(new Error(`Google recusou acesso: ${error}`))
+                else resolve(code!)
             })
             server.listen(port, () => shell.openExternal(authUrl))
             setTimeout(() => { server.close(); reject(new Error('Timeout de autenticação')) }, 120000)
         })
 
-        const { tokens } = await oauth2.getToken(code)
-        saveTokens(tokens)
+        const tokenResponse = await oauth2.getToken(code)
+        const tokens = tokenResponse.tokens
+        if (!tokens.access_token) throw new Error('Token de acesso não recebido do Google')
 
+        saveTokens(tokens)
         oauth2.setCredentials(tokens)
         const oauth2Api = google.oauth2({ version: 'v2', auth: oauth2 })
         const info = await oauth2Api.userinfo.get()
