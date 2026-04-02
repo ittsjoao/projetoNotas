@@ -60,14 +60,7 @@ export function registerBackupHandlers(): void {
         const tokens = loadTokens()
         if (!tokens) return { connected: false, email: null, lastBackup: null, scheduleDays: 0 }
 
-        let email: string | null = null
-        try {
-            const oauth2 = makeOAuth2Client()
-            oauth2.setCredentials(tokens)
-            const oauth2Api = google.oauth2({ version: 'v2', auth: oauth2 })
-            const info = await oauth2Api.userinfo.get()
-            email = info.data.email ?? null
-        } catch { /* token inválido */ }
+        const email: string | null = tokens.cached_email ?? null
 
         const sqlite = getSqlite()
         const row = sqlite.prepare('SELECT backup_schedule_days, backup_last_at FROM settings WHERE id = 1').get() as any
@@ -120,11 +113,13 @@ export function registerBackupHandlers(): void {
         const tokens = tokenResponse.tokens
         if (!tokens.access_token) throw new Error('Token de acesso não recebido do Google')
 
-        saveTokens(tokens)
         oauth2.setCredentials(tokens)
         const oauth2Api = google.oauth2({ version: 'v2', auth: oauth2 })
         const info = await oauth2Api.userinfo.get()
-        return info.data.email ?? 'conta conectada'
+        const email = info.data.email ?? 'conta conectada'
+
+        saveTokens({ ...tokens, cached_email: email })
+        return email
     })
 
     ipcMain.handle('backup:disconnect', async () => {
