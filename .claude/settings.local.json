@@ -2,7 +2,19 @@
   "permissions": {
     "allow": [
       "mcp__acp__Bash",
-      "mcp__acp__Edit"
+      "mcp__acp__Edit",
+      "Bash(pnpm install:*)",
+      "Bash(ls node_modules/.pnpm/electron@*/node_modules/electron/dist/electron.exe)",
+      "Bash(node:*)",
+      "Bash(npm install:*)",
+      "Bash(npm run:*)",
+      "Read(//c/Users/joao.silva/AppData/Roaming/aluguel-notas/**)",
+      "Bash(rm -f \"C:/Users/joao.silva/AppData/Roaming/aluguel-notas/google-tokens.json\")",
+      "Bash(where magick:*)",
+      "Bash(where convert:*)",
+      "Bash(powershell:*)",
+      "Bash(grep -v \"^$\")",
+      "Bash(rm:*)"
     ]
   }
 }

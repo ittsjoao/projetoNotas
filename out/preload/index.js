@@ -26,6 +26,13 @@ const api = {
   pdfOpen: (filePath) => electron.ipcRenderer.invoke("pdf:open", filePath),
   pdfPrint: (filePath) => electron.ipcRenderer.invoke("pdf:print", filePath),
   // ViaCEP
-  viaCepFetch: (cep) => electron.ipcRenderer.invoke("viacep:fetch", cep)
+  viaCepFetch: (cep) => electron.ipcRenderer.invoke("viacep:fetch", cep),
+  // Backup
+  backupStatus: () => electron.ipcRenderer.invoke("backup:status"),
+  backupConnect: () => electron.ipcRenderer.invoke("backup:connect"),
+  backupDisconnect: () => electron.ipcRenderer.invoke("backup:disconnect"),
+  backupUpload: () => electron.ipcRenderer.invoke("backup:upload"),
+  backupRestore: () => electron.ipcRenderer.invoke("backup:restore"),
+  backupSetSchedule: (days) => electron.ipcRenderer.invoke("backup:setSchedule", days)
 };
 electron.contextBridge.exposeInMainWorld("api", api);

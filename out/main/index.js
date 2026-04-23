@@ -12,6 +12,8 @@ const buffer = require("buffer");
 const stream = require("stream");
 const zlib = require("zlib");
 const events$1 = require("events");
+const http = require("http");
+const googleapis = require("googleapis");
 function _mergeNamespaces(n3, m2) {
   for (var i2 = 0; i2 < m2.length; i2++) {
     const e2 = m2[i2];
@@ -74,6 +76,8 @@ const notes = sqliteCore.sqliteTable("notes", {
   contractPdfPath: sqliteCore.text("contract_pdf_path"),
   dateEvent: sqliteCore.text("date_event"),
   dateProva: sqliteCore.text("date_prova"),
+  dateFrom: sqliteCore.text("date_from"),
+  dateTo: sqliteCore.text("date_to"),
   createdAt: sqliteCore.text("created_at").notNull().default("CURRENT_TIMESTAMP")
 });
 const settings = sqliteCore.sqliteTable("settings", {
@@ -186,7 +190,12 @@ function initDatabase() {
     "ALTER TABLE notes ADD COLUMN collaborator_id INTEGER REFERENCES collaborators(id)",
     "ALTER TABLE notes ADD COLUMN contract_pdf_path TEXT",
     "ALTER TABLE notes ADD COLUMN date_event TEXT",
-    "ALTER TABLE notes ADD COLUMN date_prova TEXT"
+    "ALTER TABLE notes ADD COLUMN date_prova TEXT",
+    "ALTER TABLE notes ADD COLUMN date_from TEXT",
+    "ALTER TABLE notes ADD COLUMN date_to TEXT",
+    // backup
+    "ALTER TABLE settings ADD COLUMN backup_schedule_days INTEGER DEFAULT 0",
+    "ALTER TABLE settings ADD COLUMN backup_last_at TEXT"
   ];
   for (const query of noteMigrations) {
     try {
@@ -212,6 +221,15 @@ function getDb() {
 function getSqlite() {
   if (!sqlite) throw new Error("Database not initialized");
   return sqlite;
+}
+function reopenDatabase() {
+  try {
+    sqlite?.close();
+  } catch {
+  }
+  db = void 0;
+  sqlite = void 0;
+  initDatabase();
 }
 const clientSchema = zod.z.object({
   name: zod.z.string().min(1, "Nome é obrigatório"),
@@ -226874,8 +226892,8 @@ function formatPhone(phone) {
 }
 function formatDate(d2) {
   if (!d2) return "___/___/______";
-  const date = new Date(d2);
-  return date.toLocaleDateString("pt-BR");
+  const [year, month, day] = d2.split("-");
+  return `${day}/${month}/${year}`;
 }
 function NoteDocument({
   note,
@@ -227066,7 +227084,7 @@ function NoteDocument({
           React.createElement(
             Text,
             { style: noteStyles.dateValueText },
-            dateEvent ? new Date(dateEvent).toLocaleDateString("pt-BR") : "___/___/______"
+            formatDate(dateEvent)
           )
         ),
         React.createElement(
@@ -227076,7 +227094,7 @@ function NoteDocument({
           React.createElement(
             Text,
             { style: noteStyles.dateValueText },
-            dateProva ? new Date(dateProva).toLocaleDateString("pt-BR") : "___/___/______"
+            formatDate(dateProva)
           )
         ),
         React.createElement(
@@ -227086,7 +227104,7 @@ function NoteDocument({
           React.createElement(
             Text,
             { style: noteStyles.dateValueText },
-            dateFrom ? new Date(dateFrom).toLocaleDateString("pt-BR") : "___/___/______"
+            formatDate(dateFrom)
           )
         ),
         React.createElement(
@@ -227096,7 +227114,7 @@ function NoteDocument({
           React.createElement(
             Text,
             { style: noteStyles.dateValueText },
-            dateTo ? new Date(dateTo).toLocaleDateString("pt-BR") : "___/___/______"
+            formatDate(dateTo)
           )
         )
       ),
@@ -227533,7 +227551,9 @@ function registerNoteHandlers() {
           collaboratorId: data2.collaboratorId || null,
           createdAt: now,
           dateEvent: data2.dateEvent || null,
-          dateProva: data2.dateProva || null
+          dateProva: data2.dateProva || null,
+          dateFrom: data2.dateFrom || null,
+          dateTo: data2.dateTo || null
         }).returning().all();
         const note = result[0];
         try {
@@ -227660,6 +227680,8 @@ function registerNoteHandlers() {
         generateContract: !!noteRow.contract_pdf_path,
         dateEvent: noteRow.date_event || void 0,
         dateProva: noteRow.date_prova || void 0,
+        dateFrom: noteRow.date_from || void 0,
+        dateTo: noteRow.date_to || void 0,
         collaboratorName
       });
       db2.update(notes).set({
@@ -227983,6 +228005,203 @@ function registerCollaboratorHandlers() {
     });
   });
 }
+const GOOGLE_CLIENT_ID = "***REMOVED***";
+const GOOGLE_CLIENT_SECRET = "***REMOVED***";
+const SCOPES = [
+  "https://www.googleapis.com/auth/drive.file",
+  "https://www.googleapis.com/auth/userinfo.email"
+];
+const TOKENS_PATH = path.join(electron.app.getPath("userData"), "google-tokens.json");
+const DB_PATH = path.join(electron.app.getPath("userData"), "aluguel-notas.db");
+const BACKUP_FILENAME = "aluguel-notas-backup.db";
+function loadTokens() {
+  try {
+    if (fs.existsSync(TOKENS_PATH)) {
+      return JSON.parse(fs.readFileSync(TOKENS_PATH, "utf-8"));
+    }
+  } catch {
+  }
+  return null;
+}
+function saveTokens(tokens) {
+  fs.writeFileSync(TOKENS_PATH, JSON.stringify(tokens));
+}
+function makeOAuth2Client() {
+  return new googleapis.google.auth.OAuth2(GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, "http://localhost:42800");
+}
+async function getAuthorizedClient() {
+  const tokens = loadTokens();
+  if (!tokens) throw new Error("Não conectado ao Google Drive");
+  const oauth2 = makeOAuth2Client();
+  oauth2.setCredentials(tokens);
+  const { credentials } = await oauth2.refreshAccessToken();
+  saveTokens(credentials);
+  oauth2.setCredentials(credentials);
+  return oauth2;
+}
+async function findBackupFileId(drive) {
+  const res = await drive.files.list({
+    q: `name='${BACKUP_FILENAME}' and trashed=false`,
+    fields: "files(id)",
+    spaces: "drive"
+  });
+  return res.data.files?.[0]?.id ?? null;
+}
+function registerBackupHandlers() {
+  electron.ipcMain.handle("backup:status", async () => {
+    const tokens = loadTokens();
+    if (!tokens?.refresh_token) return { connected: false, email: null, lastBackup: null, scheduleDays: 0 };
+    const email = tokens.cached_email ?? null;
+    try {
+      const sqlite2 = getSqlite();
+      const row = sqlite2.prepare("SELECT backup_schedule_days, backup_last_at FROM settings WHERE id = 1").get();
+      return {
+        connected: true,
+        email,
+        lastBackup: row?.backup_last_at ?? null,
+        scheduleDays: row?.backup_schedule_days ?? 0
+      };
+    } catch {
+      return { connected: true, email, lastBackup: null, scheduleDays: 0 };
+    }
+  });
+  electron.ipcMain.handle("backup:connect", async () => {
+    const port = 42800;
+    const oauth2 = new googleapis.google.auth.OAuth2(
+      GOOGLE_CLIENT_ID,
+      GOOGLE_CLIENT_SECRET,
+      `http://localhost:${port}`
+    );
+    const authUrl = oauth2.generateAuthUrl({
+      access_type: "offline",
+      scope: SCOPES,
+      prompt: "consent"
+    });
+    const code = await new Promise((resolve2, reject) => {
+      const server = http.createServer((req, res) => {
+        const url2 = new URL(req.url, `http://localhost:${port}`);
+        const code2 = url2.searchParams.get("code");
+        const error = url2.searchParams.get("error");
+        if (!code2 && !error) {
+          res.writeHead(200);
+          res.end();
+          return;
+        }
+        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+        res.end("<h2>Autorizado! Pode fechar esta aba.</h2>");
+        server.close();
+        if (error) reject(new Error(`Google recusou acesso: ${error}`));
+        else resolve2(code2);
+      });
+      server.listen(port, () => electron.shell.openExternal(authUrl));
+      setTimeout(() => {
+        server.close();
+        reject(new Error("Timeout de autenticação"));
+      }, 12e4);
+    });
+    const tokenResponse = await oauth2.getToken(code);
+    const tokens = tokenResponse.tokens;
+    if (!tokens.access_token) throw new Error("Token de acesso não recebido do Google");
+    oauth2.setCredentials(tokens);
+    const oauth2Api = googleapis.google.oauth2({ version: "v2", auth: oauth2 });
+    const info = await oauth2Api.userinfo.get();
+    const email = info.data.email ?? "conta conectada";
+    saveTokens({ ...tokens, cached_email: email });
+    return email;
+  });
+  electron.ipcMain.handle("backup:disconnect", async () => {
+    if (fs.existsSync(TOKENS_PATH)) fs.unlinkSync(TOKENS_PATH);
+  });
+  electron.ipcMain.handle("backup:upload", async () => {
+    const auth = await getAuthorizedClient();
+    const drive = googleapis.google.drive({ version: "v3", auth });
+    const fileStream = fs.createReadStream(DB_PATH);
+    const existingId = await findBackupFileId(drive);
+    if (existingId) {
+      await drive.files.update({
+        fileId: existingId,
+        media: { mimeType: "application/octet-stream", body: fileStream }
+      });
+    } else {
+      await drive.files.create({
+        requestBody: { name: BACKUP_FILENAME },
+        media: { mimeType: "application/octet-stream", body: fileStream }
+      });
+    }
+    const now = (/* @__PURE__ */ new Date()).toLocaleString("sv-SE").replace("T", " ").substring(0, 19);
+    getSqlite().prepare("UPDATE settings SET backup_last_at = ? WHERE id = 1").run(now);
+    logger.info("backup:upload:success", { at: now });
+  });
+  electron.ipcMain.handle("backup:restore", async () => {
+    const auth = await getAuthorizedClient();
+    const drive = googleapis.google.drive({ version: "v3", auth });
+    const fileId = await findBackupFileId(drive);
+    if (!fileId) throw new Error("Nenhum backup encontrado no Google Drive");
+    const tempPath = path.join(electron.app.getPath("userData"), "aluguel-notas-restore-temp.db");
+    const localBackupPath = path.join(electron.app.getPath("userData"), "aluguel-notas-pre-restore.db");
+    const dest = fs.createWriteStream(tempPath);
+    const res = await drive.files.get(
+      { fileId, alt: "media" },
+      { responseType: "stream" }
+    );
+    await new Promise((resolve2, reject) => {
+      res.data.pipe(dest);
+      dest.on("finish", resolve2);
+      dest.on("error", reject);
+    });
+    fs.copyFileSync(DB_PATH, localBackupPath);
+    fs.copyFileSync(tempPath, DB_PATH);
+    fs.unlinkSync(tempPath);
+    reopenDatabase();
+    new electron.Notification({
+      title: "Backup restaurado",
+      body: "O banco de dados foi restaurado com sucesso. Reinicie o app."
+    }).show();
+    logger.info("backup:restore:success", {});
+  });
+  electron.ipcMain.handle("backup:setSchedule", async (_event, days) => {
+    getSqlite().prepare("UPDATE settings SET backup_schedule_days = ? WHERE id = 1").run(days);
+  });
+}
+async function checkAndRunScheduledBackup() {
+  const tokens = loadTokens();
+  if (!tokens) return;
+  const sqlite2 = getSqlite();
+  const row = sqlite2.prepare("SELECT backup_schedule_days, backup_last_at FROM settings WHERE id = 1").get();
+  const scheduleDays = row?.backup_schedule_days ?? 0;
+  if (scheduleDays <= 0) return;
+  const lastBackup = row?.backup_last_at ? new Date(row.backup_last_at).getTime() : 0;
+  const elapsed = Date.now() - lastBackup;
+  const threshold = scheduleDays * 24 * 60 * 60 * 1e3;
+  if (elapsed >= threshold) {
+    try {
+      const auth = await getAuthorizedClient();
+      const drive = googleapis.google.drive({ version: "v3", auth });
+      const fileStream = fs.createReadStream(DB_PATH);
+      const existingId = await findBackupFileId(drive);
+      if (existingId) {
+        await drive.files.update({
+          fileId: existingId,
+          media: { mimeType: "application/octet-stream", body: fileStream }
+        });
+      } else {
+        await drive.files.create({
+          requestBody: { name: BACKUP_FILENAME },
+          media: { mimeType: "application/octet-stream", body: fileStream }
+        });
+      }
+      const now = (/* @__PURE__ */ new Date()).toLocaleString("sv-SE").replace("T", " ").substring(0, 19);
+      sqlite2.prepare("UPDATE settings SET backup_last_at = ? WHERE id = 1").run(now);
+      new electron.Notification({
+        title: "Backup automático realizado",
+        body: `Backup enviado ao Google Drive em ${(/* @__PURE__ */ new Date()).toLocaleString("pt-BR")}`
+      }).show();
+      logger.info("backup:scheduled:success", { scheduleDays, at: now });
+    } catch (err) {
+      logger.error("backup:scheduled:error", { error: err.message });
+    }
+  }
+}
 function createWindow() {
   const mainWindow = new electron.BrowserWindow({
     width: 1200,
@@ -228024,12 +228243,14 @@ electron.app.whenReady().then(() => {
   logger.info("app:database:init", {});
   initDatabase();
   logger.info("app:database:ready", {});
+  checkAndRunScheduledBackup().catch((e2) => logger.error("backup:startup_check:error", { error: e2.message }));
   logger.info("app:ipc:register_start", {});
   registerClientHandlers();
   registerCollaboratorHandlers();
   registerNoteHandlers();
   registerSettingsHandlers();
   registerPdfHandlers();
+  registerBackupHandlers();
   logger.info("app:ipc:register_complete", {});
   logger.info("app:window:create", {});
   createWindow();
