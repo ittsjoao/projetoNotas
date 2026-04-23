@@ -6,8 +6,8 @@ import { google } from 'googleapis'
 import { getSqlite, reopenDatabase } from '../database'
 import { logger } from '../logger'
 
-const GOOGLE_CLIENT_ID = '***REMOVED***'
-const GOOGLE_CLIENT_SECRET = '***REMOVED***'
+const GOOGLE_CLIENT_ID = import.meta.env.MAIN_VITE_GOOGLE_CLIENT_ID as string
+const GOOGLE_CLIENT_SECRET = import.meta.env.MAIN_VITE_GOOGLE_CLIENT_SECRET as string
 
 const SCOPES = [
     'https://www.googleapis.com/auth/drive.file',
